@@ -1,0 +1,25 @@
+{
+  "date": "2026-10-23T00:16:49.957Z",
+  "origin": "http://127.0.0.1:3000",
+  "authenticated": false,
+  "results": [
+    {
+      "path": "/organizer/events/check/registrations?status=APPROVED",
+      "status": 307,
+      "location": "/login?next=%2Forganizer%2Fevents%2Fcheck%2Fregistrations%3Fstatus%3DAPPROVED",
+      "passed": true
+    },
+    {
+      "path": "/app/registrations/check/race?from=reload",
+      "status": 307,
+      "location": "/login?next=%2Fapp%2Fregistrations%2Fcheck%2Frace%3Ffrom%3Dreload",
+      "passed": true
+    },
+    {
+      "path": "/profile?next=%2Forganizer%2Fevents",
+      "status": 307,
+      "location": "/login?next=%2Fprofile%3Fnext%3D%252Forganizer%252Fevents",
+      "passed": true
+    }
+  ]
+}

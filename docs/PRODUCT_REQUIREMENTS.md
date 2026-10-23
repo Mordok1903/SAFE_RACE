@@ -1,42 +1,21 @@
-# SAFE RACE - Product Requirements Document (PRD)
+# Requisitos de Safe Race
+Actualizado: 22 de octubre de 2026.
 
-## 1. Visión del Producto
-SAFE RACE es un sistema de trazabilidad y alertas de seguridad para competencias de running y maratones. Resuelve la incertidumbre del estado del corredor durante el trayecto, monitoreando su ubicación, desviaciones, o inactividad prolongada sin asumir un estado médico, sino un control administrativo del evento.
+Safe Race permite inscribir, controlar y seguir corredores con trazabilidad administrativa y alertas de seguridad. No determina condiciones médicas.
 
-## 2. Usuarios y Roles
-No se usa un rol global. Un usuario puede participar en una carrera y a la vez organizar otra, o pertenecer a una organización.
-- **Participante**: Se inscribe a eventos, transmite su ubicación GPS, emite alertas (SOS).
-- **Organizador (Owner/Organizer)**: Crea organizaciones y eventos, aprueba participantes, escanea QR de check-in, visualiza el dashboard en vivo, gestiona alertas, marca el cruce de meta y certifica el cierre seguro del evento (SAFE).
+## Flujos
+Participante: cuenta, perfil completo y contacto de emergencia; inscripción; aprobación; QR; check-in y partida explícitos; seguimiento y SOS; llegada o retiro; cierre SAFE por organización.
+Organización: evento con ruta válida, reglas de alertas, cupos/ventana, solicitudes, equipo por roles, mapa, atención de incidentes e historial.
+Accesorio: ESP32-S3 y NEO-6M envían posición/estado por HTTPS con credencial propia. Puede usar la misma Wi-Fi de la PC, otra red o hotspot con Internet.
 
-## 3. Funcionalidades del MVP
-- **Autenticación (Supabase Auth)**: Registro, login, perfiles.
-- **Flujo de Participante**: Inscripción, obtención de QR, visualización del estado, emisión de GPS y botón SOS.
-- **Flujo de Organización**: Creación de eventos, configuración de ruta, aprobación de solicitudes.
-- **Check-in con QR**: Uso de la cámara móvil para registrar llegada y partida.
-- **Tracking GPS y Alertas (Live)**: Panel en tiempo real de corredores, alertas (SOS, desvío, estacionario, sin GPS).
-- **Cierre del Participante**: Registro de meta (simulado) y confirmación de estado SAFE.
-- **Modo Demostración**: Herramientas locales para simular GPS, alertas y meta.
+## Reglas
+El servidor deriva identidad, evento, estados y fechas administrativas. Las operaciones críticas son atómicas. No se permite autoaprobarse ni alterar SAFE desde una sesión participante.
+OWNER administra equipo; OWNER/ORGANIZER configuran y aprueban; OPERATOR controla partida/llegada/retiro; RESPONDER atiende alertas libres o asignadas según la matriz de DATABASE.md.
+GPS de carrera solo para inscripción aprobada, RACING y evento ACTIVE. Una fuente por inscripción. La última comunicación no equivale a un fix ni a una posición reciente.
+SOS funciona con ubicación desconocida; necesita conexión a Internet. No hay botón físico implementado.
+Desvío y detención requieren calidad y continuidad; NO_GPS cubre ausencia desde partida. Resolver un incidente exige notas. SAFE exige llegada/retiro previo y ausencia de alertas.
 
-## 4. Estructura de Rutas
-**Participante:**
-- `/` - Landing page
-- `/login`, `/register`
-- `/profile`
-- `/race/[publicSlug]` - Información del evento público
-- `/app/registrations` - Mis inscripciones
-- `/app/registrations/[id]`
-- `/app/registrations/[id]/qr` - Credencial QR
-- `/app/registrations/[id]/race` - Carrera Activa (Tracking)
-
-**Organizador:**
-- `/organizer`
-- `/organizer/setup`
-- `/organizer/events`
-- `/organizer/events/new`
-- `/organizer/events/[id]`
-- `/organizer/events/[id]/registrations`, `/participants`, `/route`, `/live`, `/alerts`, `/scanner`, `/finish`, `/settings`, `/demo` (sólo dev).
-
-## 5. Limitaciones Conocidas del MVP
-- La aplicación del participante debe permanecer abierta o en primer plano para emitir GPS continuamente (limitación del navegador móvil sin service workers avanzados).
-- No integra hardware en la meta (simulado).
-- No hay pasarela de pagos.
+## Límites y aceptación
+La web permanece local y Supabase provee servicios remotos. El worker local debe mantenerse encendido. El NEO-6M no transmite por telefonía celular.
+Batería, encapsulado y prueba de campo no se consideran verificados por software.
+La aceptación sigue T01–T35 de SAFE_RACE_INSTRUCCIONES_PARA_ANTIGRAVITY.md con el estado explícito de TEST_RESULTS.md.

@@ -1,0 +1,63 @@
+{
+  "reviewedAt": "2026-10-23",
+  "environment": "Aplicativo original compilado, localhost:3000",
+  "scope": "Lectura de pantallas reales con propietario y corredor de prueba; sin mutaciones de carrera",
+  "passed": [
+    {
+      "view": "Dispositivos y pestaña celular",
+      "ok": true
+    },
+    {
+      "view": "Mapa y calidad GPS",
+      "ok": true
+    },
+    {
+      "view": "Centro de alertas",
+      "ok": true
+    },
+    {
+      "view": "Ruta",
+      "ok": true
+    },
+    {
+      "view": "Configuración",
+      "ok": true
+    },
+    {
+      "view": "Demostración y bloqueo de simulación en evento físico",
+      "ok": true
+    },
+    {
+      "view": "Escáner sin activar cámara",
+      "ok": true
+    },
+    {
+      "view": "Llegadas y retiros sin mutaciones",
+      "ok": true
+    },
+    "Equipo de organización y controles de permisos",
+    "Crear evento: formulario, fechas y borrador sin guardar",
+    "Inscripciones: QR integrado y abierto tras recarga, misma ruta y sesión",
+    "Acceso real con corredor de prueba y listado de sus dos inscripciones",
+    "Corredor: detalle, historial e incidentes visibles; QR integrado",
+    "Corredor: seguimiento ESP32, posición del servidor y SOS disponible sin solicitar GPS del navegador; sin enviar SOS",
+    "Corredor: enlaces detalle/seguimiento y recarga conservan ruta y sesión",
+    "Evento público reconoce inscripción existente sin duplicar solicitud",
+    "Perfil: campos y regreso al evento disponibles, sin cambios",
+    "Manual final: 28 secciones, PDF, buscador sin USB y guía celular"
+  ],
+  "pending": [
+    "Carga física del firmware 2.0.0",
+    "Configuración USB/NVS y portal desde teléfono con placa real",
+    "Recorrido físico y SOS acordado con atención y cierre",
+    "Cámara y geolocalización del teléfono",
+    "Enlaces de recuperación por correo",
+    "Matriz completa con cuatro cuentas de roles diferentes"
+  ],
+  "limitations": [
+    "No se envió SOS ni se registró partida, llegada, retiro o cierre durante esta revisión",
+    "No se ejecutó la limpieza de datos",
+    "No se publicó la web; servidor limitado a localhost",
+    "La revisión visual no demuestra precisión ni autonomía del accesorio"
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "checkedAt": "2026-10-22T20:46:53.346Z",
+  "container": "saferace-dev-20261022",
+  "tests": [
+    {
+      "name": "normal role has no RLS bypass",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "own registration visible",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "other participant hidden",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "direct admin write denied registrations",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "direct admin write denied events",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "direct admin write denied alerts",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "closed event registration denied",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "operator cannot approve",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "approval is idempotent and emits one QR",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "SAFE from RACING rejected",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "finish is atomic/idempotent",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "operator cannot close SAFE",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "SOS works without GPS and deduplicates",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "SAFE blocked by active incident",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "unassigned responder cannot resolve",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "responder can assume and resolve own alert",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "resolution notes required",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "QR invalid attempt persists an audit row",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "last OWNER preserved",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "route needs distinct points",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "route swap succeeds atomically",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "other org cannot obtain roster",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "operator cannot provision device",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "browser cannot compete with accessory source",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "user session cannot invoke service ingestion",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "unknown device denied",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "device sample deduplicates",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "device hash cannot be read by organizer",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "terminal state rejects late sample",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "fresh profile exists after confirmed signup",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "device revocation rejects its former token",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "responder cannot use demo service RPC",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "SAFE succeeds after incident resolved and physical check",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "bootstrap organization creates one owner",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "ordinary event cannot be reset",
+      "passed": true,
+      "exit": 3
+    },
+    {
+      "name": "demo reset preview writes nothing",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "demo reset execution stays within one event",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "before start a device fix is communication only",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "QR checkin and start retries keep one transition",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "SOS retry after resolving active request stays idempotent",
+      "passed": true,
+      "exit": 0
+    },
+    {
+      "name": "concurrent last slot never oversubscribes",
+      "passed": true
+    },
+    {
+      "name": "upgrade after legacy 003",
+      "passed": true
+    }
+  ]
+}

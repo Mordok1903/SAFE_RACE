@@ -1,0 +1,8 @@
+import Link from 'next/link'
+import {ArrowRight,BookOpen,Info} from 'lucide-react'
+import {label,statusTone,type Tone} from '@/lib/display'
+export function Badge({code,children,tone}:{code?:string;children?:React.ReactNode;tone?:Tone}){return <span className={'badge badge-'+(tone||statusTone(code||''))}>{children||label(code)}</span>}
+export function PageHeader({title,description,eyebrow='Safe Race',action,manual}:{title:string;description:string;eyebrow?:string;action?:React.ReactNode;manual?:string}){return <div className="page-heading"><div><p className="eyebrow">{eyebrow}</p><h1>{title}</h1><p className="page-description">{description}</p></div><div className="flex flex-wrap items-center gap-3">{manual&&<Link className="link-help" href={'/manual#'+manual}><BookOpen size={16}/>Ayuda de esta pantalla</Link>}{action}</div></div>}
+export function Notice({children,tone='info',title}:{children:React.ReactNode;tone?:Tone;title?:string}){return <div className={'notice notice-'+tone}><Info size={18} className="shrink-0 mt-0.5"/><div>{title&&<p className="font-semibold mb-1">{title}</p>}<div>{children}</div></div></div>}
+export function EmptyState({title,description,href,action}:{title:string;description:string;href?:string;action?:string}){return <div className="empty-state"><span className="empty-symbol"><Info size={25}/></span><h2>{title}</h2><p>{description}</p>{href&&<Link className="button-primary mt-4" href={href}>{action||'Continuar'}<ArrowRight size={16}/></Link>}</div>}
+export function Stat({name,value,hint}:{name:string;value:React.ReactNode;hint?:string}){return <div className="stat-card"><p>{name}</p><strong>{value}</strong>{hint&&<small>{hint}</small>}</div>}

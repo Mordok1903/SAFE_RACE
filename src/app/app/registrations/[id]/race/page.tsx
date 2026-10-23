@@ -1,126 +1,30 @@
 "use client"
-import { useEffect, useState, useRef, use } from "react"
-import { createClient } from "@/lib/supabase/client"
-import { AlertCircle, Navigation, MapPin } from "lucide-react"
-import { Button } from "@/components/ui/button"
-
-export default function ActiveRacePage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params)
-  const [position, setPosition] = useState<GeolocationPosition | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [sosSent, setSosSent] = useState(false)
-  const [sosReason, setSosReason] = useState<string | null>(null)
-  const supabase = createClient()
-  const watchId = useRef<number | null>(null)
-
-  useEffect(() => {
-    if (!navigator.geolocation) {
-      setError("Tu navegador no soporta geolocalización.")
-      return
-    }
-
-    watchId.current = navigator.geolocation.watchPosition(
-      async (pos) => {
-        setPosition(pos)
-        // Enviar a Supabase
-        await supabase.from('gps_positions').insert({
-          registration_id: id,
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          accuracy_meters: pos.coords.accuracy,
-          speed_mps: pos.coords.speed,
-          heading: pos.coords.heading,
-          device_timestamp: new Date(pos.timestamp).toISOString()
-        })
-      },
-      (err) => {
-        setError(err.message)
-      },
-      {
-        enableHighAccuracy: true,
-        maximumAge: 0,
-        timeout: 10000
-      }
-    )
-
-    return () => {
-      if (watchId.current) navigator.geolocation.clearWatch(watchId.current)
-    }
-  }, [id, supabase])
-
-  const handleSos = async (reason: string) => {
-    if (!position) return;
-    
-    // Obtener event_id de la registration
-    const { data: reg } = await supabase.from('registrations').select('event_id').eq('id', id).single()
-    if (!reg) return;
-
-    await supabase.from('alerts').insert({
-      event_id: reg.event_id,
-      registration_id: id,
-      type: 'SOS',
-      sos_reason: reason,
-      title: `SOS: ${reason}`,
-      latitude: position.coords.latitude,
-      longitude: position.coords.longitude,
-    })
-
-    setSosSent(true)
-    setTimeout(() => setSosSent(false), 5000)
-  }
-
-  return (
-    <div className="flex flex-col h-[calc(100vh-120px)]">
-      <div className="bg-slate-900 text-white p-6 rounded-xl shadow-md mb-4 text-center">
-        <h2 className="text-xl font-bold flex items-center justify-center gap-2">
-          <Navigation className="h-5 w-5 text-green-400" />
-          Rastreo Activo
-        </h2>
-        <p className="text-slate-400 text-sm mt-1">Tu ubicación se está compartiendo con la organización.</p>
-      </div>
-
-      <div className="flex-1 bg-white border rounded-xl p-6 flex flex-col items-center justify-center text-center shadow-sm">
-        {error ? (
-          <div className="text-red-600">
-            <AlertCircle className="h-12 w-12 mx-auto mb-2" />
-            <p>Error de GPS: {error}</p>
-          </div>
-        ) : position ? (
-          <div>
-            <MapPin className="h-12 w-12 text-blue-600 mx-auto mb-4" />
-            <p className="font-mono text-lg mb-2">
-              {position.coords.latitude.toFixed(6)}, {position.coords.longitude.toFixed(6)}
-            </p>
-            <p className="text-sm text-slate-500">
-              Precisión: ±{Math.round(position.coords.accuracy)}m
-            </p>
-            <p className="text-xs text-slate-400 mt-4">
-              Última actualización: {new Date(position.timestamp).toLocaleTimeString()}
-            </p>
-          </div>
-        ) : (
-          <p className="text-slate-500 animate-pulse">Obteniendo ubicación GPS...</p>
-        )}
-      </div>
-
-      <div className="mt-4 bg-red-50 border border-red-200 p-6 rounded-xl shadow-sm">
-        <h3 className="text-red-800 font-bold text-center mb-4 flex items-center justify-center">
-          <AlertCircle className="mr-2 h-5 w-5" /> SOLICITAR AYUDA
-        </h3>
-        
-        {sosSent ? (
-          <div className="bg-red-600 text-white p-4 rounded-lg text-center font-bold">
-            ¡Alerta SOS enviada a la organización!
-          </div>
-        ) : (
-          <div className="grid grid-cols-2 gap-3">
-            <Button variant="destructive" onClick={() => handleSos("Lesión")}>Lesión</Button>
-            <Button variant="destructive" onClick={() => handleSos("Agotamiento")}>Agotamiento</Button>
-            <Button variant="destructive" onClick={() => handleSos("Me perdí")}>Me perdí</Button>
-            <Button variant="destructive" onClick={() => handleSos("Otro")}>Otro</Button>
-          </div>
-        )}
-      </div>
-    </div>
-  )
+import {use,useEffect,useRef,useState,useMemo} from 'react'
+import Link from 'next/link'
+import {createClient} from '@/lib/supabase/client'
+import {databaseMessage} from '@/lib/navigation'
+import {PageHeader,Badge,Notice} from '@/components/Presentation'
+import DraftForm from '@/components/DraftForm'
+import {dateTime} from '@/lib/display'
+type Status={race_status:string;registration_status:string;tracking_source:string;events:{status:string}}
+type Position={device_timestamp:string;received_at:string;latitude:number;longitude:number;accuracy_meters:number|null}
+export default function Race({params}:{params:Promise<{id:string}>}){
+ const {id}=use(params),db=useMemo(()=>createClient(),[]),[status,setStatus]=useState<Status|null>(null),[position,setPosition]=useState<GeolocationPosition|null>(null),[latest,setLatest]=useState<Position|null>(null),[message,setMessage]=useState(''),[lastSent,setLastSent]=useState<string|null>(null),[sosMessage,setSosMessage]=useState(''),[sosFailed,setSosFailed]=useState(false),[sending,setSending]=useState(false),sosId=useRef<string|null>(null)
+ useEffect(()=>{let disposed=false;async function load(){const [registration,gps]=await Promise.all([db.from('registrations').select('race_status,registration_status,tracking_source,events(status)').eq('id',id).single(),db.from('gps_positions').select('device_timestamp,received_at,latitude,longitude,accuracy_meters').eq('registration_id',id).order('device_timestamp',{ascending:false}).limit(1).maybeSingle()]);if(disposed)return;if(registration.error){setStatus(null);setMessage(databaseMessage(registration.error));return}setStatus(registration.data as unknown as Status);if(!gps.error)setLatest(gps.data);else setMessage(databaseMessage(gps.error))}
+ void load();const interval=setInterval(load,10000),channel=db.channel('runner-'+id).on('postgres_changes',{event:'*',schema:'public',table:'registrations',filter:'id=eq.'+id},load).subscribe();return()=>{disposed=true;clearInterval(interval);void db.removeChannel(channel)}
+ },[db,id])
+ const active=status?.race_status==='RACING'&&status.registration_status==='APPROVED'&&status.events?.status==='ACTIVE'&&status.tracking_source==='BROWSER'
+ useEffect(()=>{if(!active)return;let disposed=false,busy=false,lastCapture=0,pending:Record<string,unknown>|null=null
+ if(!window.isSecureContext||!navigator.geolocation){queueMicrotask(()=>setMessage('El GPS del navegador requiere HTTPS o localhost y permiso de ubicación.'));return}
+ const watch=navigator.geolocation.watchPosition(pos=>{setPosition(pos);if(pos.timestamp-lastCapture<5000)return;lastCapture=pos.timestamp;if(!pending)pending={sample_id:crypto.randomUUID(),captured_at:new Date(pos.timestamp).toISOString(),latitude:pos.coords.latitude,longitude:pos.coords.longitude,accuracy_meters:pos.coords.accuracy,speed_mps:pos.coords.speed,heading:pos.coords.heading}},err=>setMessage(err.code===1?'El permiso de ubicación está denegado. Puedes seguir usando SOS sin ubicación.':err.message),{enableHighAccuracy:true,maximumAge:0,timeout:20000})
+ async function flush(){if(disposed||busy||!pending)return;if(Date.now()-Date.parse(String(pending.captured_at))>60000){pending=null;lastCapture=0;setMessage('Una muestra pendiente caducó. Se espera una nueva posición.');return}busy=true;const sample=pending
+ try{const {data,error}=await db.rpc('rpc_browser_position',{p_registration:id,p_sample:sample});if(disposed)return;if(error){setMessage(databaseMessage(error));if(['42501','P0002'].includes(error.code)){pending=null;setStatus(null)}else if(['22023','23514'].includes(error.code))pending=null}else if(data?.id){pending=null;setLastSent(new Date().toISOString());setMessage('Posición confirmada por el servidor.')}}
+ catch{if(!disposed)setMessage('Envío pendiente de confirmación; se reintentará.')}finally{busy=false}}
+ const timer=setInterval(flush,2000);return()=>{disposed=true;clearInterval(timer);navigator.geolocation.clearWatch(watch)}
+ },[active,db,id])
+ async function sos(e:React.FormEvent<HTMLFormElement>){e.preventDefault();const f=new FormData(e.currentTarget);setSending(true);setSosMessage('');setSosFailed(false);sosId.current??=crypto.randomUUID()
+ try{const browserFresh=position&&Date.now()-position.timestamp<60000,deviceFresh=latest&&Date.now()-Date.parse(latest.device_timestamp)<60000
+ const {data,error}=await db.rpc('rpc_send_sos',{p_registration:id,p_request_id:sosId.current,p_reason:String(f.get('reason')),p_details:String(f.get('details')),p_lat:browserFresh?position.coords.latitude:deviceFresh?latest.latitude:null,p_lng:browserFresh?position.coords.longitude:deviceFresh?latest.longitude:null});if(error)throw new Error(databaseMessage(error));if(!data)throw new Error('No llegó la confirmación del SOS.');setSosMessage('SOS recibido por el servidor. Espera la atención de la organización y mantén un medio de contacto disponible.');sosId.current=null;return true
+ }catch(err){setSosFailed(true);setSosMessage((err instanceof Error?err.message:'Sin conexión')+' Puedes reintentar. Si necesitas ayuda inmediata, contacta al equipo por otro medio disponible.');return false}finally{setSending(false)}}
+ return <section className="space-y-5 max-w-3xl mx-auto"><PageHeader title="Seguimiento y ayuda SOS" description="Consulta el estado de tu carrera y solicita ayuda a la organización cuando la necesites." manual="seguimiento-corredor" action={<Link className="button-secondary" href={'/app/registrations/'+id}>Mi inscripción</Link>}/><div className="panel space-y-4"><div className="flex gap-3 flex-wrap"><Badge code={status?.race_status}/><Badge code={status?.tracking_source}/></div><p className="text-sm text-slate-600">{status?.tracking_source==='ESP32'?'El accesorio transmite la ubicación. Puedes utilizar esta pantalla para solicitar ayuda.':active?'El navegador está siguiendo tu ubicación. Mantén esta pantalla abierta y el dispositivo conectado a Internet.':'El envío del navegador se habilita tras confirmar tu partida en un evento en curso.'}</p>{message&&<p role="status" className="text-sm text-slate-500">{message}</p>}<div className="grid sm:grid-cols-2 gap-4 border-t border-slate-100 pt-4 text-sm"><p>Última posición registrada<br/><strong>{dateTime(latest?.device_timestamp)}</strong></p><p>Última confirmación de envío<br/><strong>{dateTime(lastSent||latest?.received_at)}</strong></p></div>{latest&&<p className="text-xs text-slate-500">Ubicación registrada: {latest.latitude.toFixed(6)}, {latest.longitude.toFixed(6)} · Incertidumbre: {latest.accuracy_meters!=null?latest.accuracy_meters.toFixed(1)+' m':'No informada'}</p>}</div>{status?.registration_status==='APPROVED'&&status.race_status!=='SAFE'&&<div className="panel !border-red-200 space-y-4"><h2 className="!text-red-800">Solicitar ayuda SOS</h2><Notice tone="warning">Puedes enviar un SOS sin posición GPS. Necesita Internet y debes esperar la confirmación del servidor. La organización realizará la atención.</Notice><DraftForm scope={'sos:'+id} base={id} storage="session" fields={['reason','details']} onSubmit={sos} className="space-y-4"><label className="block text-sm">Motivo de la solicitud<select name="reason" className="block w-full" required defaultValue=""><option value="" disabled>Selecciona un motivo</option>{['Lesión','Malestar','Me he perdido','Otro'].map(reason=><option key={reason}>{reason}</option>)}</select></label><label className="block text-sm">Información para el equipo<textarea name="details" maxLength={2000} className="block w-full" placeholder="Describe lo ocurrido y una referencia para encontrarte."/ ></label><button disabled={sending} className="bg-red-700 text-white font-semibold px-6 py-3 rounded-lg">{sending?'Enviando SOS…':'Enviar SOS'}</button></DraftForm>{sosMessage&&<p role={sosFailed?'alert':'status'} className={'form-feedback '+(sosFailed?'error':'')}>{sosMessage}</p>}</div>}{status?.race_status==='SAFE'&&<Notice tone="good">Tu participación tiene cierre seguro. Gracias por confirmar tu situación con la organización.</Notice>}</section>
 }

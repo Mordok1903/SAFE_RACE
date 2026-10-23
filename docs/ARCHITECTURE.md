@@ -1,32 +1,33 @@
-# SAFE RACE - Architecture Document
+# Arquitectura de Safe Race
+Actualizado: 22 de octubre de 2026.
 
-## 1. Stack Tecnológico
-- **Frontend / Backend**: Next.js (App Router, React). SSR y Server Actions para mutaciones.
-- **Lenguaje**: TypeScript estricto.
-- **Estilos**: Tailwind CSS, componentes responsivos (orientados a PWA/Móvil para participantes).
-- **Base de Datos y Auth**: Supabase (PostgreSQL, Auth, Realtime para dashboard en vivo).
-- **Mapas y GIS**: React Leaflet (OpenStreetMap) y Turf.js para cálculos de desviación de ruta y geofencing.
-- **Códigos QR**: `react-qr-code` (generación) y `react-qr-reader` o `html5-qrcode` (lectura por cámara).
-- **Formularios y Validación**: React Hook Form y Zod.
-- **Testing**: Vitest.
+## Flujo
+```text
+NEO-6M -> UART -> ESP32-S3 -> Wi-Fi/hotspot -> HTTPS Edge device-positions
+                                                    |
+Navegador local -> Next.js + Supabase Auth ----------> Supabase/PostgreSQL
+                                                    |
+Worker en PC -> motor de alertas -> RPC atómica -----+
+                                                    |
+Mapa y paneles <- Realtime + instantáneas ------------+
+```
 
-## 2. Arquitectura de Datos y Estado
-- **Supabase SSR**: Utilización del paquete oficial `@supabase/ssr` para autenticación y recuperación de datos iniciales en Server Components.
-- **Estado de Cliente**: Hooks de React locales. La sincronización en vivo (`/live`) utilizará `supabase.channel()` para escuchar inserciones en `gps_positions` y cambios en `alerts`.
+La PC no tiene que estar en la misma red del accesorio. Ambos acceden al mismo proyecto Supabase con Internet. El receptor funciona sin Next.js; la evaluación automática aún requiere el worker encendido en la PC.
 
-## 3. Motor de Alertas
-- Para el MVP web, la evaluación se ejecutará en un endpoint periódico `/api/alerts/evaluate` o dentro del Dashboard del organizador mediante un hook (aunque se documentará que en producción esto iría a una Edge Function/Cron Job).
-- **Evaluaciones**:
-  - `SOS`: Creado directamente por el cliente del corredor.
-  - `DEVIATION`: Turf.js calcula la distancia mínima de la posición actual a la `route_points` (Polyline). Si supera `route_tolerance_meters` por `deviation_time_seconds`, alerta.
-  - `STATIONARY`: Distancia entre posiciones consecutivas es casi cero durante `stationary_time_seconds`.
-  - `NO_GPS`: Tiempo desde `device_timestamp` o `received_at` supera `no_gps_time_seconds`.
+## Límites de confianza
+La web usa sesión Auth y políticas de lectura. Todas sus escrituras de negocio pasan por funciones RPC que vuelven a comprobar usuario, organización, rol y estado. Los helpers no se exponen como operaciones privilegiadas arbitrarias.
+La credencial de cada accesorio es aleatoria y revocable. El servidor guarda su SHA-256, identifica la inscripción desde ese hash y deriva el evento. El firmware no decide event_id/registration_id ni contiene la clave de servicio.
+La Edge Function usa la clave de servicio únicamente para rpc_ingest_device. Rechaza campos administrativos, cuerpos mayores a 8 KiB, fechas/formas inválidas y credenciales incorrectas.
+El API local /api/devices/positions reutiliza exactamente el handler para diagnósticos; el firmware entregado utiliza la función pública HTTPS.
 
-## 4. Roles y Seguridad (RLS)
-El modelo no asume roles globales. La autorización se basa en pertenencia a `organization_members`.
-- RLS Políticas en Supabase garantizan que un corredor sólo vea su propio perfil y estado, y pueda insertar GPS a su ID.
-- El organizador puede leer todos los datos de eventos pertenecientes a sus organizaciones.
+## Consistencia
+Las operaciones serializan por fila del evento y luego de la inscripción, evitando cupos concurrentes y cierres parciales. Las muestras tienen UUID; repetir el envío conserva una posición. Los SOS mantienen recibos de idempotencia. La base vuelve a comprobar estado al guardar GPS o alertas.
+Las versiones de ruta se insertan completas y se activan dentro de una transacción. Los fallos no desactivan la ruta anterior.
+El evaluador procesa ventanas de muestras paginadas, utiliza la hora de captura y recepción y descarta muestras demasiado antiguas para tratarlas como actuales. La inserción de alerta confirma si realmente creó una nueva.
 
-## 5. Patrones de Diseño
-- **Componentes Aislados**: UI separada de la lógica de negocio (hooks personalizados).
-- **Simulación**: Aislamiento total de las funciones `finish_events` y `source=SIMULATOR`, previendo el futuro soporte de hardware IoT (MQTT, Webhooks).
+## Calidad
+hAcc de UBX se conserva en metros cuando es válido; HDOP de NMEA se conserva sin unidad. Sin incertidumbre métrica no se calculan desvío/detención. La liveness del GPS puede utilizar un fix de hardware con satélites y HDOP adecuados.
+El mapa muestra fecha completa, fuente y calidad; su censo incluye corredores sin posición. Al reconectar recupera una instantánea filtrada por evento.
+
+## Operación
+No hay despliegue remoto automático, recepción celular ni almacenamiento persistente en el accesorio. No se ha validado autonomía de batería ni resistencia ambiental. El firmware compila para ESP32-S3, pero debe probarse en la placa real.

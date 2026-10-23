@@ -1,0 +1,10 @@
+{
+  "date": "2026-10-22",
+  "unitTests": {"exitCode": 0, "passed": 90, "files": 6, "details": "vitest-results.json"},
+  "typecheck": {"exitCode": 0},
+  "lint": {"exitCode": 0},
+  "build": {"exitCode": 0, "framework": "Next.js 16.3.6", "bundler": "Webpack", "environment": "review copy sharing original dependencies", "originalDevServerUnchanged": true},
+  "http": {"exitCode": 0, "passed": 3, "details": "routing-http-results.json"},
+  "browser": {"passed": 8, "details": "routing-manual-results.json"},
+  "newSupabaseMigrationRequired": false
+}

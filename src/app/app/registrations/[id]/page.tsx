@@ -1,90 +1,16 @@
-import { createClient } from "@/lib/supabase/server"
-import { notFound } from "next/navigation"
-import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { QrCode, Play, ArrowLeft } from "lucide-react"
-import { formatDate } from "@/lib/utils"
-
-export default async function RegistrationDetailsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-
-  const { data: reg } = await supabase
-    .from('registrations')
-    .select('*, events(*)')
-    .eq('id', id)
-    .eq('participant_id', user!.id)
-    .single()
-
-  if (!reg) notFound()
-
-  return (
-    <div>
-      <Link href="/app/registrations" className="text-blue-600 flex items-center text-sm hover:underline mb-6">
-        <ArrowLeft className="h-4 w-4 mr-1" /> Volver
-      </Link>
-      
-      <div className="bg-white rounded-xl shadow-md border overflow-hidden">
-        <div className="bg-slate-900 p-6 text-white">
-          <p className="text-blue-400 text-sm font-semibold uppercase mb-1">Inscripción</p>
-          <h1 className="text-2xl font-bold">{reg.events?.name}</h1>
-        </div>
-        
-        <div className="p-6">
-          <div className="grid md:grid-cols-2 gap-8">
-            <div>
-              <h3 className="font-semibold text-slate-800 border-b pb-2 mb-4">Estado</h3>
-              <dl className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Inscripción:</dt>
-                  <dd className="font-medium">{reg.registration_status}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Carrera:</dt>
-                  <dd className="font-medium">{reg.race_status}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Código:</dt>
-                  <dd className="font-bold text-blue-700">{reg.participant_code || '-'}</dd>
-                </div>
-              </dl>
-            </div>
-            
-            <div>
-              <h3 className="font-semibold text-slate-800 border-b pb-2 mb-4">Evento</h3>
-              <dl className="space-y-3 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Inicio:</dt>
-                  <dd className="font-medium">{reg.events?.starts_at ? formatDate(reg.events.starts_at) : '-'}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-slate-500">Distancia:</dt>
-                  <dd className="font-medium">{reg.events?.distance_meters ? `${reg.events.distance_meters/1000} km` : '-'}</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
-
-          <div className="mt-8 flex gap-4">
-            {reg.registration_status === 'APPROVED' && (
-              <Link href={`/app/registrations/${reg.id}/qr`} className="flex-1">
-                <Button className="w-full text-lg h-12 bg-blue-600 hover:bg-blue-700">
-                  <QrCode className="mr-2 h-5 w-5" /> Mostrar Credencial QR
-                </Button>
-              </Link>
-            )}
-            
-            {(reg.race_status === 'STARTED' || reg.race_status === 'RACING') && (
-              <Link href={`/app/registrations/${reg.id}/race`} className="flex-1">
-                <Button className="w-full text-lg h-12 bg-green-600 hover:bg-green-700">
-                  <Play className="mr-2 h-5 w-5" /> Entrar a Carrera
-                </Button>
-              </Link>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
+import {requireSession} from '@/lib/session'
+import {notFound} from 'next/navigation'
+import Link from 'next/link'
+import ActionForm from '@/components/ActionForm'
+import InlineCredential from '@/components/InlineCredential'
+import {PageHeader,Badge,Notice,EmptyState} from '@/components/Presentation'
+import {dateTime,label} from '@/lib/display'
+export default async function Details({params}:{params:Promise<{id:string}>}){
+ const {id}=await params,{db,user}=await requireSession('/app/registrations/'+id)
+ const {data:reg,error}=await db.from('registrations').select('*,events(*)').eq('id',id).eq('participant_id',user.id).maybeSingle();if(error)throw new Error(error.message);if(!reg)notFound()
+ const [history,alerts,profile]=await Promise.all([db.from('participant_status_history').select('*').eq('registration_id',id).order('occurred_at'),db.from('alerts').select('*,alert_actions(*)').eq('registration_id',id).order('created_at'),db.from('profiles').select('first_name,last_name').eq('id',user.id).single()])
+ const problem=history.error||alerts.error||profile.error;if(problem)throw new Error(problem.message)
+ return <section className="space-y-6"><PageHeader title={reg.events?.name||'Mi inscripción'} description="Estado de tu participación, credencial e historial de cambios y atención." manual="corredor" action={<Link className="button-secondary" href="/app/registrations">Volver a mis inscripciones</Link>}/><div className="panel space-y-4"><div className="flex flex-wrap gap-3"><Badge code={reg.registration_status}/><Badge code={reg.race_status}/><Badge tone="info">{reg.participant_code||'Código pendiente de aprobación'}</Badge></div><p className="text-sm text-slate-500">{reg.events?.location_name} · {dateTime(reg.events?.starts_at)} · Perú</p>{reg.rejection_reason&&<Notice tone="warning">Motivo del rechazo: {reg.rejection_reason}. Consulta a la organización si necesitas aclararlo.</Notice>}{reg.registration_status==='PENDING'&&<Notice>Tu solicitud está pendiente. El organizador debe aprobarla para habilitar tu QR.</Notice>}{reg.registration_status==='APPROVED'&&<><InlineCredential registration={id} name={[profile.data?.first_name,profile.data?.last_name].filter(Boolean).join(' ')} code={reg.participant_code}/><div className="flex gap-3 flex-wrap"><Link className="button-primary" href={'/app/registrations/'+id+'/race'}>Seguimiento y SOS</Link><Link className="button-secondary" href={'/app/registrations/'+id+'/qr'}>Versión para imprimir del QR</Link></div></>}</div>{reg.registration_status==='APPROVED'&&!['FINISHED','WITHDRAWN','SAFE'].includes(reg.race_status)&&<details className="panel"><summary>Registrar mi retiro de la carrera</summary><div className="pt-4 space-y-4"><Notice tone="warning">Este botón registra el retiro con efecto inmediato. Avisa al equipo y espera la comprobación necesaria para el cierre seguro.</Notice><ActionForm rpc="rpc_registration_action" args={{p_registration:id,p_action:'WITHDRAW'}} label="Registrar mi retiro" danger confirmation="Confirmo que me retiro y comunicaré mi ubicación al equipo." fields={[{name:'p_notes',label:'Motivo del retiro y ubicación de referencia',required:true,minLength:5,type:'textarea'}]}/></div></details>}<div className="panel space-y-5"><h2>Historial de mi participación</h2><ol className="timeline">{history.data?.map(h=><li key={h.id}><p className="font-semibold text-sm">{label(h.source)}</p><p className="text-xs text-slate-500">{dateTime(h.occurred_at)} · {label(h.previous_status)} → {label(h.new_status)}</p>{h.metadata?.notes&&<p className="text-sm mt-1">{String(h.metadata.notes)}</p>}</li>)}</ol>{!history.data?.length&&<p className="text-sm text-slate-500">Todavía no hay cambios de estado registrados.</p>}</div><div className="space-y-4"><h2>Mis incidentes y su atención</h2>{alerts.data?.map(alert=><article className="panel space-y-3" key={alert.id}><div className="flex gap-3 flex-wrap"><Badge code={alert.type}/><Badge code={alert.status}/></div><p className="text-sm">{alert.details||alert.sos_reason||alert.title}</p><ol className="timeline text-sm">{[...(alert.alert_actions||[])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map((action:{id:string;created_at:string;action:string;notes:string})=><li key={action.id}><strong>{label(action.action)}</strong><p className="text-xs text-slate-500">{dateTime(action.created_at)}</p><p>{action.notes}</p></li>)}</ol></article>)}{!alerts.data?.length&&<EmptyState title="No tienes incidentes registrados" description="Si solicitas ayuda o se detecta una alerta, podrás consultar aquí su atención."/>}</div></section>
 }
+
+

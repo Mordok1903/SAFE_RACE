@@ -1,127 +1,15 @@
-import { createClient } from "@/lib/supabase/server"
-import { Button } from "@/components/ui/button"
-import { AlertTriangle, CheckCircle, Clock } from "lucide-react"
-import { revalidatePath } from "next/cache"
-import { formatDate } from "@/lib/utils"
-
-export default async function AlertsPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const supabase = await createClient()
-
-  const { data: alerts } = await supabase
-    .from('alerts')
-    .select('*, registrations(participant_code, profiles!registrations_participant_id_fkey(first_name, last_name, phone))')
-    .eq('event_id', id)
-    .order('created_at', { ascending: false })
-
-  const activeAlerts = alerts?.filter(a => ['CREATED', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS'].includes(a.status)) || []
-  const resolvedAlerts = alerts?.filter(a => a.status === 'RESOLVED') || []
-
-  async function acknowledgeAlert(formData: FormData) {
-    "use server"
-    const alertId = formData.get("alertId") as string
-    const eventId = formData.get("eventId") as string
-    
-    const supabaseServer = await createClient()
-    await supabaseServer.from('alerts').update({
-      status: 'ACKNOWLEDGED',
-      acknowledged_at: new Date().toISOString()
-    }).eq('id', alertId)
-
-    revalidatePath(`/organizer/events/${eventId}/alerts`)
-  }
-
-  async function resolveAlert(formData: FormData) {
-    "use server"
-    const alertId = formData.get("alertId") as string
-    const eventId = formData.get("eventId") as string
-    
-    const supabaseServer = await createClient()
-    await supabaseServer.from('alerts').update({
-      status: 'RESOLVED',
-      resolved_at: new Date().toISOString()
-    }).eq('id', alertId)
-
-    revalidatePath(`/organizer/events/${eventId}/alerts`)
-  }
-
-  return (
-    <div>
-      <h2 className="text-2xl font-bold mb-6 flex items-center">
-        <AlertTriangle className="mr-2 h-6 w-6 text-red-600" /> Centro de Alertas
-      </h2>
-
-      <div className="space-y-8">
-        <section>
-          <h3 className="text-lg font-semibold border-b pb-2 mb-4 text-red-700">Alertas Activas ({activeAlerts.length})</h3>
-          {activeAlerts.length === 0 ? <p className="text-slate-500 text-sm">No hay alertas activas en este momento.</p> : (
-            <div className="grid gap-4">
-              {activeAlerts.map(alert => (
-                <div key={alert.id} className="bg-red-50 border border-red-200 rounded-lg p-4 shadow-sm flex flex-col md:flex-row justify-between gap-4">
-                  <div>
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="font-bold text-red-800 uppercase px-2 py-1 bg-red-100 rounded text-xs">
-                        {alert.type}
-                      </span>
-                      <span className="text-sm font-medium text-slate-700">
-                        Estado: {alert.status}
-                      </span>
-                    </div>
-                    <p className="font-bold text-lg">
-                      {alert.registrations?.profiles?.first_name} {alert.registrations?.profiles?.last_name} 
-                      <span className="text-blue-700 ml-2 text-sm font-mono">{alert.registrations?.participant_code}</span>
-                    </p>
-                    {alert.type === 'SOS' && <p className="text-red-700 font-medium my-1">Motivo: {alert.sos_reason}</p>}
-                    <p className="text-sm text-slate-600">Teléfono: {alert.registrations?.profiles?.phone || 'No registrado'}</p>
-                    <p className="text-xs text-slate-500 mt-2 flex items-center"><Clock className="h-3 w-3 mr-1"/> {formatDate(alert.created_at)}</p>
-                    
-                    {alert.latitude && (
-                      <a href={`https://www.google.com/maps/search/?api=1&query=${alert.latitude},${alert.longitude}`} target="_blank" className="text-blue-600 text-xs hover:underline mt-1 block">
-                        Ver en Google Maps
-                      </a>
-                    )}
-                  </div>
-                  
-                  <div className="flex flex-col gap-2 justify-center">
-                    {alert.status === 'CREATED' && (
-                      <form action={acknowledgeAlert}>
-                        <input type="hidden" name="alertId" value={alert.id} />
-                        <input type="hidden" name="eventId" value={id} />
-                        <Button size="sm" className="w-full">Reconocer Alerta</Button>
-                      </form>
-                    )}
-                    
-                    <form action={resolveAlert}>
-                      <input type="hidden" name="alertId" value={alert.id} />
-                      <input type="hidden" name="eventId" value={id} />
-                      <Button size="sm" variant="outline" className="w-full border-green-600 text-green-700 hover:bg-green-50">
-                        <CheckCircle className="h-4 w-4 mr-1"/> Marcar Resuelta
-                      </Button>
-                    </form>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section>
-          <h3 className="text-lg font-semibold border-b pb-2 mb-4 text-slate-700">Historial de Alertas Resueltas ({resolvedAlerts.length})</h3>
-          <div className="space-y-2">
-            {resolvedAlerts.map(alert => (
-              <div key={alert.id} className="bg-white border rounded-lg p-3 text-sm flex justify-between items-center opacity-75">
-                <div>
-                  <span className="font-bold mr-2">{alert.type}</span>
-                  <span>{alert.registrations?.participant_code} - {alert.registrations?.profiles?.first_name}</span>
-                </div>
-                <div className="text-slate-500 text-xs">
-                  Resuelta el {alert.resolved_at ? formatDate(alert.resolved_at) : ''}
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    </div>
-  )
+import {eventAccess} from '@/lib/event-access'
+import ActionForm from '@/components/ActionForm'
+import EvaluateAlerts from '@/components/EvaluateAlerts'
+import {PageHeader,Badge,EmptyState,Notice} from '@/components/Presentation'
+import {dateTime,label} from '@/lib/display'
+type Runner={id:string;name:string;code:string}
+export default async function Alerts({params}:{params:Promise<{id:string}>}){
+ const {id}=await params,{db,event,user,role,canManage}=await eventAccess(id)
+ const [incidentResult,roster,members]=await Promise.all([db.from('alerts').select('*,alert_actions(*)').eq('event_id',id).order('created_at',{ascending:false}),db.rpc('rpc_event_roster',{p_event:id}),db.from('organization_members').select('user_id,role,profiles!organization_members_user_id_fkey(first_name,last_name)').eq('organization_id',event.organization_id)])
+ const error=incidentResult.error||roster.error||members.error;if(error)throw new Error(error.message)
+ const people=(roster.data||[]) as Runner[],options=(members.data||[]).map(m=>{const p=Array.isArray(m.profiles)?m.profiles[0]:m.profiles;return {value:m.user_id,label:([p?.first_name,p?.last_name].filter(Boolean).join(' ')||'Integrante')+' · '+label(m.role)}})
+ const incidents=incidentResult.data||[]
+ return <section className="space-y-5"><PageHeader title="Centro de alertas" description="Revisa las incidencias, asigna responsables y deja constancia de la atención realizada." manual="alertas"/><Notice>Una alerta requiere verificación humana. Revisa la antigüedad y calidad de la ubicación antes de decidir una intervención. En un SOS establece contacto con el corredor.</Notice>{canManage&&<div className="panel"><EvaluateAlerts event={id} enabled={event.status==='ACTIVE'}/></div>}<div className="flex gap-3 flex-wrap"><Badge tone="danger">{incidents.filter(a=>a.status!=='RESOLVED').length} activas</Badge><Badge tone="good">{incidents.filter(a=>a.status==='RESOLVED').length} resueltas</Badge></div>{incidents.map(alert=>{const person=people.find(p=>p.id===alert.registration_id),mine=role!=='RESPONDER'||alert.assigned_to===user.id,mayTake=role!=='RESPONDER'||!alert.assigned_to||alert.assigned_to===user.id;return <article key={alert.id} className="panel space-y-4"><div className="flex justify-between flex-wrap gap-3"><div><p className="eyebrow">{label(alert.type)}</p><h2>{person?.name||'Participante'}</h2><p className="text-xs text-slate-500 mt-2">{person?.code||'Sin código'} · {dateTime(alert.created_at)}</p></div><div className="flex gap-2 items-start"><Badge code={alert.status}/><Badge code={alert.severity}/></div></div><p className="text-sm">{alert.details||alert.sos_reason||alert.title||'Revisa el contexto de la incidencia.'}</p><p className="text-xs text-slate-500">Responsable: {options.find(o=>o.value===alert.assigned_to)?.label||'Sin asignar'}</p>{alert.status!=='RESOLVED'&&<div className="grid md:grid-cols-2 gap-5 border-t border-slate-100 pt-4">{alert.status==='CREATED'&&<ActionForm rpc="rpc_alert_action" args={{p_alert:alert.id,p_action:'ACK'}} label="Reconocer alerta"/>}{role==='RESPONDER'?mayTake&&<ActionForm rpc="rpc_alert_action" args={{p_alert:alert.id,p_action:'ASSIGN',p_assigned:user.id}} label="Asumir atención"/>:<ActionForm rpc="rpc_alert_action" args={{p_alert:alert.id,p_action:'ASSIGN'}} label="Asignar responsable" fields={[{name:'p_assigned',label:'Responsable del equipo',options,required:true}]}/>} {mine&&<><ActionForm rpc="rpc_alert_action" args={{p_alert:alert.id,p_action:'START'}} label="Iniciar atención"/><ActionForm rpc="rpc_alert_action" args={{p_alert:alert.id,p_action:'RESOLVE'}} label="Resolver alerta" confirmation="He comprobado la situación y registrado la atención realizada." fields={[{name:'p_notes',label:'Atención realizada y motivo de resolución',required:true,minLength:5,type:'textarea'}]}/></>}{!mine&&<p className="text-xs text-slate-500">La atención está asignada a otro integrante.</p>}</div>}<details className="border-t border-slate-100 pt-2"><summary>Historial de atención</summary><ol className="timeline mt-4 text-sm">{[...(alert.alert_actions||[])].sort((a,b)=>Date.parse(a.created_at)-Date.parse(b.created_at)).map(action=><li key={action.id}><strong>{label(action.action)}</strong><p className="text-xs text-slate-500">{dateTime(action.created_at)} · {options.find(o=>o.value===action.actor_id)?.label||(action.actor_id?'Participante':'Sistema')}</p>{action.notes&&<p className="mt-1">{action.notes}</p>}</li>)}</ol></details></article>})}{!incidents.length&&<EmptyState title="No hay alertas registradas" description="Aquí aparecerán las solicitudes SOS y las alertas detectadas por el proceso de evaluación."/>}</section>
 }
+

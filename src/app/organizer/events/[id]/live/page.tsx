@@ -1,175 +1,28 @@
 "use client"
-import dynamic from "next/dynamic"
-import { useEffect, useState, use } from "react"
-import { createClient } from "@/lib/supabase/client"
-import { Activity, AlertTriangle } from "lucide-react"
-
-const Map = dynamic(() => import("@/components/Map"), { ssr: false, loading: () => <div className="h-full w-full bg-slate-100 animate-pulse flex items-center justify-center text-slate-400">Cargando mapa...</div> })
-
-export default function LiveDashboardPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = use(params)
-  const [participants, setParticipants] = useState<any[]>([])
-  const [routePoints, setRoutePoints] = useState<any[]>([])
-  const [alerts, setAlerts] = useState<any[]>([])
-  const supabase = createClient()
-
-  useEffect(() => {
-    async function loadData() {
-      // Cargar ruta
-      const { data: route } = await supabase.from('event_routes').select('id').eq('event_id', id).eq('is_active', true).single()
-      if (route) {
-        const { data: points } = await supabase.from('route_points').select('*').eq('route_id', route.id).order('sequence')
-        setRoutePoints(points || [])
-      }
-
-      // Cargar alertas activas
-      const { data: activeAlerts } = await supabase.from('alerts').select('*').eq('event_id', id).in('status', ['CREATED', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS'])
-      setAlerts(activeAlerts || [])
-
-      // Cargar participantes y su última posición
-      const { data: regs } = await supabase.from('registrations')
-        .select('id, participant_code, race_status, profiles!registrations_participant_id_fkey(first_name, last_name)')
-        .eq('event_id', id)
-        .in('race_status', ['RACING', 'STARTED', 'FINISHED', 'SAFE'])
-      
-      if (regs) {
-        const mapped = await Promise.all(regs.map(async (r) => {
-          const { data: pos } = await supabase.from('gps_positions')
-            .select('latitude, longitude, device_timestamp')
-            .eq('registration_id', r.id)
-            .order('device_timestamp', { ascending: false })
-            .limit(1)
-            .single()
-
-          return {
-            id: r.id,
-            code: r.participant_code,
-            name: `${(r.profiles as any)?.first_name} ${(r.profiles as any)?.last_name}`,
-            status: r.race_status,
-            lat: pos?.latitude,
-            lng: pos?.longitude,
-            timestamp: pos?.device_timestamp
-          }
-        }))
-        setParticipants(mapped.filter(p => p.lat))
-      }
-    }
-    
-    loadData()
-
-    // Configurar realtime
-    const channel = supabase.channel('live-map')
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'gps_positions' }, (payload) => {
-        const newPos = payload.new as any;
-        setParticipants(prev => {
-          const exists = prev.find(p => p.id === newPos.registration_id);
-          if (!exists) return prev;
-          
-          return prev.map(p => {
-            if (p.id === newPos.registration_id) {
-              return { ...p, lat: newPos.latitude, lng: newPos.longitude, timestamp: newPos.device_timestamp };
-            }
-            return p;
-          });
-        });
-      })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'alerts' }, () => {
-        loadData()
-      })
-      .subscribe()
-
-    // MOTOR DE ALERTAS (Simulación MVP)
-    // Llama a nuestra API cada 30 segundos para evaluar si hay desvíos o pérdida de GPS
-    const evaluateInterval = setInterval(async () => {
-      try {
-        await fetch('/api/alerts/evaluate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ event_id: id })
-        })
-      } catch (err) {
-        console.error("Error evaluando alertas:", err)
-      }
-    }, 30000)
-
-    return () => {
-      supabase.removeChannel(channel)
-      clearInterval(evaluateInterval)
-    }
-  }, [id, supabase])
-
-  return (
-    <div className="flex flex-col h-[calc(100vh-140px)]">
-      <div className="flex justify-between items-center mb-4">
-        <h2 className="text-2xl font-bold flex items-center">
-          <Activity className="h-6 w-6 mr-2 text-blue-600" /> Mapa en Vivo
-        </h2>
-        <div className="flex gap-4">
-          <span className="flex items-center text-sm font-medium">
-            <span className="w-3 h-3 rounded-full bg-blue-600 mr-2"></span> Corredores ({participants.length})
-          </span>
-          <span className="flex items-center text-sm font-medium">
-            <span className="w-3 h-3 rounded-full bg-red-600 mr-2 animate-pulse"></span> Alertas ({alerts.length})
-          </span>
-        </div>
-      </div>
-      
-      <div className="flex-1 flex gap-4">
-        <div className="flex-1">
-          <Map participants={participants} routePoints={routePoints} alerts={alerts} />
-        </div>
-        
-        {/* Panel lateral de Alertas rápidas */}
-        {alerts.length > 0 && (
-          <div className="w-80 bg-white border rounded-xl shadow-sm p-4 overflow-y-auto">
-            <h3 className="font-bold text-red-700 flex items-center mb-4 border-b pb-2">
-              <AlertTriangle className="h-5 w-5 mr-2" /> Alertas Activas
-            </h3>
-            <div className="space-y-3">
-              {alerts.map(a => {
-                const p = participants.find(part => part.id === a.registration_id)
-                
-                const resolveAlert = async (alertId: string, withdraw: boolean) => {
-                  // Resolver alerta
-                  await supabase.from('alerts').update({ status: 'RESOLVED' }).eq('id', alertId)
-                  
-                  // Si se retira, actualizar el estado de carrera a WITHDRAWN
-                  if (withdraw && a.registration_id) {
-                    await supabase.from('registrations').update({ race_status: 'WITHDRAWN' }).eq('id', a.registration_id)
-                  }
-                  
-                  // Realtime refrescará la data automáticamente
-                }
-
-                return (
-                  <div key={a.id} className="bg-red-50 p-3 rounded border border-red-100 text-sm flex flex-col">
-                    <div>
-                      <p className="font-bold text-slate-800">{p?.name || 'Corredor'}</p>
-                      <p className="font-mono text-xs text-blue-700 mb-1">{p?.code}</p>
-                      <p className="font-medium text-red-600">{a.type === 'SOS' ? `SOS: ${a.sos_reason}` : a.type}</p>
-                      <p className="text-xs text-slate-500 mt-1">{new Date(a.created_at).toLocaleTimeString()}</p>
-                    </div>
-                    <div className="mt-3 flex gap-2">
-                      <button 
-                        onClick={() => resolveAlert(a.id, false)}
-                        className="flex-1 bg-green-600 hover:bg-green-700 text-white text-[10px] py-1.5 px-2 rounded font-medium transition-colors text-center"
-                      >
-                        Resuelta (Continúa)
-                      </button>
-                      <button 
-                        onClick={() => resolveAlert(a.id, true)}
-                        className="flex-1 bg-slate-800 hover:bg-slate-900 text-white text-[10px] py-1.5 px-2 rounded font-medium transition-colors text-center"
-                      >
-                        Atendida (Se retira)
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
-  )
+import {use,useEffect,useMemo,useState} from 'react'
+import dynamic from 'next/dynamic'
+import Link from 'next/link'
+import {createClient} from '@/lib/supabase/client'
+import type {LiveParticipant,RoutePointItem,AlertItem} from '@/components/Map'
+import {databaseMessage} from '@/lib/navigation'
+import {PageHeader,Stat,Badge,Notice,EmptyState} from '@/components/Presentation'
+import {dateTime,label,gpsQuality} from '@/lib/display'
+const Map=dynamic(()=>import('@/components/Map'),{ssr:false,loading:()=> <div className="empty-state" role="status">Cargando mapa…</div>})
+export default function Live({params}:{params:Promise<{id:string}>}){
+ const {id}=use(params),db=useMemo(()=>createClient(),[]),[people,setPeople]=useState<LiveParticipant[]>([]),[points,setPoints]=useState<RoutePointItem[]>([]),[alerts,setAlerts]=useState<AlertItem[]>([]),[error,setError]=useState(''),[updated,setUpdated]=useState<string|null>(null),[now,setNow]=useState(0),[limit,setLimit]=useState(50),[refresh,setRefresh]=useState(0)
+ useEffect(()=>{let disposed=false,busy=false,again=false
+ async function load(){if(busy){again=true;return}busy=true;try{const [roster,incidents,route,event]=await Promise.all([db.rpc('rpc_event_roster',{p_event:id}),db.from('alerts').select('id,registration_id,type,status').eq('event_id',id),db.from('event_routes').select('id').eq('event_id',id).eq('is_active',true).maybeSingle(),db.from('events').select('max_usable_accuracy_meters').eq('id',id).single()])
+ const problem=roster.error||incidents.error||route.error||event.error;if(problem)throw new Error(databaseMessage(problem))
+ const routeData=route.data?await db.from('route_points').select('latitude,longitude,sequence').eq('route_id',route.data.id).order('sequence'):{data:[],error:null};if(routeData.error)throw new Error(databaseMessage(routeData.error))
+ if(!disposed){setPeople(roster.data||[]);setAlerts(incidents.data||[]);setPoints(routeData.data||[]);setLimit(event.data?.max_usable_accuracy_meters||50);setUpdated(new Date().toISOString());setNow(Date.now());setError('')}
+ }catch(err){if(!disposed)setError(err instanceof Error?err.message:'No se pudo actualizar el seguimiento.')}finally{busy=false;if(again&&!disposed){again=false;void load()}}}
+ void load();const timer=setInterval(load,10000),clock=setInterval(()=>{if(!disposed)setNow(Date.now())},1000)
+ const channel=db.channel('event-live-'+id);for(const table of ['gps_positions','registrations','alerts'])channel.on('postgres_changes',{event:'*',schema:'public',table,filter:'event_id=eq.'+id},load)
+ channel.subscribe(status=>{if(status==='SUBSCRIBED')void load()});return()=>{disposed=true;clearInterval(timer);clearInterval(clock);void db.removeChannel(channel)}
+ },[db,id,refresh])
+ const recent=people.filter(p=>p.timestamp&&now-Date.parse(p.timestamp)<60000),low=recent.filter(p=>gpsQuality(p.accuracy_meters,limit).tone==='warning')
+ return <section className="space-y-5"><PageHeader title="Mapa en vivo" description="Ubicación, antigüedad y calidad de las posiciones de todos los corredores aprobados." manual="mapa" action={<button className="button-secondary" onClick={()=>setRefresh(value=>value+1)}>Actualizar seguimiento</button>}/><div className="stat-grid"><Stat name="Corredores aprobados" value={people.length}/><Stat name="Posiciones recientes" value={recent.length} hint="Capturadas en los últimos 60 segundos"/><Stat name="Calidad por revisar" value={low.length} hint={'Incertidumbre alta o desconocida'}/><Stat name="Alertas activas" value={alerts.filter(a=>a.status!=='RESOLVED').length}/></div><div className="flex flex-wrap justify-between gap-3 text-xs text-slate-500"><p role="status">Última consulta confirmada: {updated?dateTime(updated)+' · Perú':'Cargando datos…'}</p><Link className="text-blue-700 underline" href={'/organizer/events/'+id+'/alerts'}>Abrir centro de alertas →</Link></div>{error&&<Notice tone="danger" title="La actualización falló">{error} Se conservan los últimos datos recibidos; revisa sus fechas y pulsa Actualizar seguimiento.</Notice>}{low.length>0&&<Notice tone="warning" title="Una posición reciente puede ser imprecisa">Hay {low.length} posiciones con incertidumbre alta o sin estimación métrica. El límite para analizar desvío y detención en este evento es {limit} m. Comprueba la recepción al aire libre.</Notice>}{people.some(p=>p.source==='DEMO')&&<Notice tone="warning">Este mapa contiene ubicaciones identificadas como simulación.</Notice>}{updated?<div className="panel"><Map participants={people} routePoints={points} alerts={alerts} now={now} scope={id} accuracyLimit={limit}/></div>:<div className="empty-state" role="status">Cargando participantes y ruta…</div>}{updated&&people.length===0&&<EmptyState title="No hay corredores aprobados para seguir" description="Las participaciones aparecerán aquí aunque aún no hayan enviado una posición."/>}{!!people.length&&<div className="table-wrap"><table><thead><tr>{['Corredor','Estado','Origen','Última posición en Perú','Calidad del GPS'].map(s=><th key={s}>{s}</th>)}</tr></thead><tbody>{people.map(p=><tr key={p.id}><td><strong>{p.name}</strong><small className="block text-slate-500">{p.code||'Sin código'}</small></td><td><Badge code={p.status}/></td><td>{label(p.source||p.tracking_source)}</td><td>{dateTime(p.timestamp)}{!p.timestamp&&<span className="block text-xs text-slate-500">Aún sin posición de carrera</span>}</td><td><Badge tone={gpsQuality(p.accuracy_meters,limit).tone}>{gpsQuality(p.accuracy_meters,limit).text}</Badge><span className="block mt-2 text-xs">{p.accuracy_meters!=null?p.accuracy_meters.toFixed(1)+' m':'Incertidumbre no informada'} · {p.satellites??'—'} satélites · HDOP {p.hdop!=null?p.hdop.toFixed(2):'—'}</span></td></tr>)}</tbody></table></div>}</section>
 }
+
+
+

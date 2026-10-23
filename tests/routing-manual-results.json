@@ -1,0 +1,16 @@
+{
+  "date": "2026-10-22",
+  "origin": "http://localhost:3000",
+  "mode": "browser with an existing authorized user session",
+  "results": [
+    {"check": "registrations load without ambiguous relationship", "passed": true},
+    {"check": "active QR appears inside registration card", "passed": true},
+    {"check": "reload preserves registration route, session and expanded QR", "passed": true},
+    {"check": "event name and place draft restored after reload", "passed": true},
+    {"check": "event draft discarded without creating an event", "passed": true},
+    {"check": "settings draft restored after reload and discarded to server value", "passed": true},
+    {"check": "route draft restored after reload and discarded to original two points", "passed": true},
+    {"check": "map zoom restored after reload", "passed": true}
+  ],
+  "limits": ["Real session expiry and logout were not forced", "No race state changes, route saves or credential generation were performed", "Borradores are local to the browser and origin"]
+}

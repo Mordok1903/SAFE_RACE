@@ -1,110 +1,16 @@
-import { createClient } from "@/lib/supabase/server"
-import { notFound, redirect } from "next/navigation"
-import Link from "next/link"
-import { Button } from "@/components/ui/button"
-import { Calendar, MapPin, Target } from "lucide-react"
-import { formatDate } from "@/lib/utils"
-
-export default async function PublicRacePage({ params }: { params: { publicSlug: string } }) {
-  const supabase = await createClient()
-  
-  const { data: event } = await supabase
-    .from('events')
-    .select('*, organizations(name)')
-    .eq('public_slug', params.publicSlug)
-    .single()
-
-  if (!event) {
-    notFound()
-  }
-
-  // Check if logged in and if already registered
-  const { data: { user } } = await supabase.auth.getUser()
-  let existingRegistration = null;
-
-  if (user) {
-    const { data: reg } = await supabase
-      .from('registrations')
-      .select('*')
-      .eq('event_id', event.id)
-      .eq('participant_id', user.id)
-      .single()
-    existingRegistration = reg;
-  }
-
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="bg-slate-900 text-white py-12 md:py-20 px-4">
-        <div className="max-w-3xl mx-auto text-center">
-          <p className="text-blue-400 font-medium tracking-wider uppercase mb-4">{event.organizations?.name}</p>
-          <h1 className="text-4xl md:text-5xl font-extrabold mb-6">{event.name}</h1>
-          <p className="text-xl text-slate-300 max-w-2xl mx-auto">
-            {event.description || "Competencia monitoreada con el sistema de seguridad SAFE RACE."}
-          </p>
-        </div>
-      </div>
-
-      <div className="max-w-3xl mx-auto p-4 md:p-8 -mt-8">
-        <div className="bg-white rounded-xl shadow-lg border p-6 md:p-8">
-          
-          <div className="grid sm:grid-cols-3 gap-6 mb-8 border-b pb-8">
-            <div className="flex flex-col items-center text-center">
-              <Calendar className="h-8 w-8 text-blue-600 mb-2" />
-              <h3 className="font-bold text-slate-900">Fecha</h3>
-              <p className="text-slate-600 text-sm">{event.starts_at ? formatDate(event.starts_at) : 'Por definir'}</p>
-            </div>
-            <div className="flex flex-col items-center text-center">
-              <MapPin className="h-8 w-8 text-blue-600 mb-2" />
-              <h3 className="font-bold text-slate-900">Ubicación</h3>
-              <p className="text-slate-600 text-sm">{event.location_name || 'Por definir'}</p>
-            </div>
-            <div className="flex flex-col items-center text-center">
-              <Target className="h-8 w-8 text-blue-600 mb-2" />
-              <h3 className="font-bold text-slate-900">Distancia</h3>
-              <p className="text-slate-600 text-sm">{event.distance_meters ? `${(event.distance_meters/1000).toFixed(1)} km` : '-'}</p>
-            </div>
-          </div>
-
-          <div className="text-center">
-            {existingRegistration ? (
-              <div className="bg-slate-100 p-6 rounded-xl inline-block w-full max-w-md">
-                <p className="font-medium text-slate-800 mb-4">Ya estás inscrito en este evento.</p>
-                <Link href={`/app/registrations/${existingRegistration.id}`}>
-                  <Button className="w-full">Ver mi Inscripción</Button>
-                </Link>
-              </div>
-            ) : !user ? (
-              <div className="space-y-4">
-                <p className="text-slate-600 mb-4">Debes iniciar sesión para inscribirte en la carrera.</p>
-                <Link href={`/login?next=/race/${params.publicSlug}`}>
-                  <Button size="lg" className="w-full sm:w-auto px-8">Iniciar Sesión para Inscribirse</Button>
-                </Link>
-              </div>
-            ) : (
-              <form action={async () => {
-                "use server"
-                const supabaseServer = await createClient()
-                const { data: { user: currentUser } } = await supabaseServer.auth.getUser()
-                if (currentUser) {
-                  await supabaseServer.from('registrations').insert({
-                    event_id: event.id,
-                    participant_id: currentUser.id,
-                    registration_status: 'PENDING'
-                  })
-                  redirect(`/app/registrations`)
-                }
-              }}>
-                <Button type="submit" size="lg" className="w-full sm:w-auto px-12 text-lg">
-                  Solicitar Inscripción
-                </Button>
-                <p className="text-xs text-slate-500 mt-4">
-                  Al solicitar inscripción, permites a la organización acceder a tus datos y utilizar el sistema de monitoreo SAFE RACE durante el evento.
-                </p>
-              </form>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
-  )
+import {createClient} from '@/lib/supabase/server'
+import {notFound} from 'next/navigation'
+import Link from 'next/link'
+import ActionForm from '@/components/ActionForm'
+import {PageHeader,Badge,Notice} from '@/components/Presentation'
+import {dateTime} from '@/lib/display'
+export default async function PublicRace({params}:{params:Promise<{publicSlug:string}>}){
+ const {publicSlug}=await params,db=await createClient()
+ const {data:event,error}=await db.from('events').select('*').eq('public_slug',publicSlug).maybeSingle();if(error)throw new Error(error.message);if(!event)notFound()
+ const {data:{user}}=await db.auth.getUser(),registration=user?await db.from('registrations').select('id,registration_status').eq('event_id',event.id).eq('participant_id',user.id).maybeSingle():{data:null,error:null};if(registration.error)throw new Error(registration.error.message)
+ // Request-time check in an async server page. The RPC revalidates the window atomically.
+ // eslint-disable-next-line react-hooks/purity
+ const reg=registration.data,now=Date.now(),open=['PUBLISHED','REGISTRATION_OPEN'].includes(event.status)&&(!event.registration_open_at||Date.parse(event.registration_open_at)<=now)&&(!event.registration_close_at||Date.parse(event.registration_close_at)>=now),path='/race/'+publicSlug
+ return <main id="contenido" className="page-container max-w-4xl"><nav className="flex justify-between mb-8 text-sm"><Link className="font-bold text-blue-700" href="/">SAFE RACE</Link><Link className="text-slate-500 underline" href="/manual#inscripcion-publica">Cómo inscribirme</Link></nav><PageHeader title={event.name} description="Información del evento y solicitud de inscripción." eyebrow="Inscripción pública"/><div className="panel space-y-5"><div className="flex gap-2 flex-wrap"><Badge code={event.status}/>{event.is_demo&&<Badge tone="warning">Evento de simulación</Badge>}</div><p className="whitespace-pre-line text-slate-600">{event.description||'La organización todavía no ha añadido una descripción.'}</p><div className="grid sm:grid-cols-2 gap-4 text-sm border-y border-slate-100 py-5"><p>Lugar<br/><strong>{event.location_name||'Por confirmar'}</strong></p><p>Distancia<br/><strong>{event.distance_meters?(event.distance_meters/1000).toFixed(1)+' km':'Por confirmar'}</strong></p><p>Inicio previsto en Perú<br/><strong>{dateTime(event.starts_at)}</strong></p><p>Cupo máximo<br/><strong>{event.max_participants?event.max_participants+' participantes':'Sin límite definido'}</strong></p><p>Apertura de inscripciones<br/>{event.registration_open_at?dateTime(event.registration_open_at):'Sin fecha mínima'}</p><p>Cierre de inscripciones<br/>{event.registration_close_at?dateTime(event.registration_close_at):'Según el estado del evento'}</p></div>{reg?<div className="space-y-3"><Notice tone="good">Ya tienes una solicitud para este evento. La aprobación y la credencial dependen de la organización.</Notice><Link className="button-primary" href={'/app/registrations/'+reg.id}>Ver mi inscripción</Link><Badge code={reg.registration_status}/></div>:!open?<Notice tone="warning">Este evento no recibe solicitudes en este momento. Revisa las fechas y consulta a la organización.</Notice>:user?<div className="space-y-3"><Notice>Necesitas el perfil y el contacto de emergencia completos. El servidor comprobará la disponibilidad del cupo al confirmar.</Notice><ActionForm rpc="rpc_request_registration" args={{p_event_id:event.id}} label="Solicitar inscripción" onSuccess="Solicitud recibida. Abre Mis inscripciones para consultar la respuesta."/><Link className="button-secondary" href="/app/registrations">Ver mis inscripciones</Link></div>:<Link className="button-primary" href={'/login?next='+encodeURIComponent(path)}>Iniciar sesión para inscribirme</Link>}<Link className="text-sm text-blue-700 underline block" href={'/profile?next='+encodeURIComponent(path)}>Completar mi perfil y contacto de emergencia</Link></div></main>
 }
+

@@ -79,10 +79,17 @@ export interface RoutePoint {
 
 export interface GPSPosition {
   id: number;
+  event_id: string;
+  source: 'BROWSER' | 'ESP32' | 'DEMO';
+  sample_id?: string;
+  device_id?: string;
+  hdop?: number | null;
+  satellites?: number | null;
+  fix_quality?: number | null;
   registration_id: string;
   latitude: number;
   longitude: number;
-  accuracy_meters?: number;
+  accuracy_meters?: number | null;
   speed_mps?: number;
   heading?: number;
   device_timestamp: string;

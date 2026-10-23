@@ -1,55 +1,23 @@
-# SAFE RACE - Demo Guide
+# Guía de demostración
+Actualizado: 22 de octubre de 2026.
 
-## Preparación de la Demostración
+1. Completa SUPABASE_SETUP.md. Usa un evento dedicado, nunca datos de una carrera real.
+2. Opcional: activa ENABLE_DEMO=true, define DEMO_SEED_PASSWORD con al menos 12 caracteres y ejecuta npm run seed. Crea las cuentas owner/organizer/operator/responder/corredor1/corredor2 @saferace.test solo si no existen. Las cuentas existentes conservan su contraseña. No se ejecutó el seed en la base remota.
+3. El seed crea un evento en DRAFT. Dibuja la ruta en la ubicación real de la prueba y configura reglas cortas pero justificadas. Publícalo.
+4. Solicita inscripción desde una cuenta participante, apruébala y muestra el QR.
+5. Operador: confirma check-in. Organizador: activa el evento. Operador: confirma partida.
+6. En Demostración selecciona un corredor RACING y NORMAL, DEVIATION, STATIONARY o NO_GPS. Usa la ruta activa. El escenario transmite cada 5 s; NO_GPS suspende transmisión. Para repetir un escenario detén y vuelve a iniciar.
+7. Mantén el worker encendido. Atiende cada alerta en el Centro, asigna responsable y registra notas de resolución.
+8. Registra llegada/retiro y luego SAFE. Una alerta pendiente debe impedir SAFE.
+9. Para hardware real usa ESP32_GUIDE.md y deja de simular ese corredor.
 
-Para demostrar el sistema con éxito, sigue estos pasos:
-
-1. **Crear Organización y Evento**:
-   - Ingresa como organizador (o regístrate si no tienes cuenta).
-   - Ve al menú Organizador.
-   - Crea un nuevo evento, configurando la ruta GPS usando el mapa interactivo.
-   - Publica el evento. Copia el link público del evento (ej. `/race/maraton-10k`).
-
-2. **Inscripción (Rol: Participante)**:
-   - Abre una ventana en Modo Incógnito.
-   - Entra al link del evento.
-   - Inicia sesión (o regístrate como corredor).
-   - Haz clic en "Inscribirme".
-   - Tu estado será `PENDING`.
-
-3. **Aprobación (Rol: Organizador)**:
-   - En la ventana de organizador, ve a la página del evento, sección "Solicitudes".
-   - Aprueba al participante. Esto generará el código y el código QR.
-
-4. **Check-in y Partida (Rol: Organizador / Lector QR)**:
-   - En el dispositivo móvil del organizador, abre la herramienta "Escáner QR".
-   - El participante muestra su credencial QR en su celular.
-   - El organizador escanea el QR -> Registra Check-in.
-   - Escanea el QR por segunda vez -> Marca Partida (estado cambia a `STARTED` y luego `RACING`).
-
-5. **Tracking GPS (Rol: Participante)**:
-   - El participante, tras la partida, abre la vista "Carrera Activa" (`/app/registrations/[id]/race`).
-   - El navegador pedirá permisos de GPS. Acéptalos.
-   - El sistema empezará a emitir coordenadas.
-
-6. **Dashboard y Mapa en Vivo (Rol: Organizador)**:
-   - El organizador abre el "Mapa en Vivo" del evento.
-   - Verá la ruta, el corredor y su movimiento en tiempo real.
-
-7. **Alerta de SOS (Rol: Participante)**:
-   - El participante presiona el botón SOS, elige motivo "Lesión" y confirma.
-   - El organizador recibe la alerta visual en el Dashboard inmediatamente.
-   - El organizador reconoce, asigna y resuelve la alerta.
-
-8. **Simulación de Cierre de Meta**:
-   - El organizador entra a "Meta Simulada".
-   - Elige al participante activo y pulsa "Simular Cruce de Meta".
-   - Confirma la llegada. El estado del participante pasa a `FINISHED`.
-
-9. **Cierre Seguro (SAFE)**:
-   - El organizador revisa el participante. Verifica que no haya alertas pendientes.
-   - Confirma el "Cierre Seguro".
-   - El estado cambia a `SAFE`.
-
-## Herramientas de Desarrollo
-Si estás en entorno local, puedes acceder a la ruta oculta `/organizer/events/[id]/demo` para inyectar posiciones GPS y alertas simuladas sin necesidad de moverte físicamente.
+## Reinicio acotado
+Previsualizar:
+```powershell
+npm run reset-demo -- --event-id UUID_DEL_EVENTO
+```
+Ejecutar, solo después de revisar el alcance:
+```powershell
+npm run reset-demo -- --event-id UUID_DEL_EVENTO --execute --confirm UUID_DEL_EVENTO
+```
+Requiere ENABLE_DEMO=true y evento is_demo. Se reinician posiciones, incidentes, escaneos, llegadas y estados del evento elegido, se revocan accesorios/QR anteriores y se crean nuevos QR aprobados. Se conserva el historial con DEMO_RESET. La configuración y el estado del evento se conservan: compruébalos antes de repetir.

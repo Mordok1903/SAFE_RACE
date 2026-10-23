@@ -1,66 +1,9 @@
-import Link from "next/link";
-import { Activity, ShieldAlert, Map, Users } from "lucide-react";
-
-export default function Home() {
-  return (
-    <div className="flex flex-col min-h-screen bg-slate-50">
-      <header className="bg-blue-600 text-white p-6 shadow-md">
-        <div className="max-w-7xl mx-auto flex justify-between items-center">
-          <h1 className="text-2xl font-bold flex items-center gap-2">
-            <Activity className="h-6 w-6" />
-            SAFE RACE
-          </h1>
-          <div className="space-x-4">
-            <Link href="/login" className="hover:text-blue-200 transition">
-              Iniciar Sesión
-            </Link>
-            <Link href="/register" className="bg-white text-blue-600 px-4 py-2 rounded-full font-semibold hover:bg-slate-100 transition">
-              Registrarse
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="flex-1 max-w-7xl mx-auto w-full p-6 md:p-12 flex flex-col items-center justify-center text-center">
-        <h2 className="text-4xl md:text-6xl font-extrabold text-slate-800 mb-6">
-          La seguridad en ruta,<br/>
-          <span className="text-blue-600">Llevada al siguiente nivel.</span>
-        </h2>
-        <p className="text-lg md:text-xl text-slate-600 max-w-2xl mb-12">
-          Plataforma integral para organizadores de maratones y carreras de trail. 
-          Rastreo GPS en tiempo real, alertas SOS, escaneo QR y zonas de tolerancia.
-        </p>
-        
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 w-full max-w-4xl">
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center">
-            <div className="h-12 w-12 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center mb-4">
-              <Map className="h-6 w-6" />
-            </div>
-            <h3 className="text-xl font-bold text-slate-800 mb-2">Live Tracking</h3>
-            <p className="text-slate-500 text-sm">Rastrea la ubicación de cada participante en tiempo real desde el Dashboard del Organizador.</p>
-          </div>
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center">
-            <div className="h-12 w-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-4">
-              <ShieldAlert className="h-6 w-6" />
-            </div>
-            <h3 className="text-xl font-bold text-slate-800 mb-2">Alertas SOS</h3>
-            <p className="text-slate-500 text-sm">El motor de alertas (Turf.js) calcula desvíos de ruta e inactividad de forma automática.</p>
-          </div>
-          <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100 flex flex-col items-center">
-            <div className="h-12 w-12 bg-green-100 text-green-600 rounded-full flex items-center justify-center mb-4">
-              <Users className="h-6 w-6" />
-            </div>
-            <h3 className="text-xl font-bold text-slate-800 mb-2">Gestión Total</h3>
-            <p className="text-slate-500 text-sm">Inscripciones, escaneo de credenciales QR y múltiples roles de organización en un solo lugar.</p>
-          </div>
-        </div>
-
-        <div className="mt-16">
-          <Link href="/organizer" className="text-slate-500 underline hover:text-slate-800">
-            Ir al Dashboard de Organizador
-          </Link>
-        </div>
-      </main>
-    </div>
-  );
+import Link from 'next/link'
+import {Activity,Route,Radio,ShieldCheck,ArrowUpRight} from 'lucide-react'
+import {createClient} from '@/lib/supabase/server'
+import {Badge,EmptyState} from '@/components/Presentation'
+import {dateTime} from '@/lib/display'
+export default async function Home(){
+ const db=await createClient(),{data:events,error}=await db.from('events').select('id,name,public_slug,location_name,distance_meters,starts_at,status').in('status',['PUBLISHED','REGISTRATION_OPEN']).order('starts_at',{ascending:true}).limit(12)
+ return <div className="min-h-screen flex flex-col"><header className="app-header"><div className="app-header-inner"><Link href="/" className="brand"><span className="brand-symbol"><Activity size={25}/></span><span>SAFE RACE<small>Seguimiento y coordinación</small></span></Link><nav><Link href="/manual">Manual de usuario</Link><Link href="/login">Iniciar sesión</Link><Link href="/register" className="!bg-blue-600 !text-white">Crear cuenta</Link></nav></div></header><main id="contenido" className="flex-1"><section className="max-w-6xl mx-auto px-6 pt-16 pb-12 grid lg:grid-cols-[1.25fr_1fr] gap-12 items-center"><div><p className="eyebrow">Gestión de carreras y seguimiento GPS</p><h1 className="!text-4xl md:!text-5xl leading-tight">Cada corredor,<br/><span className="text-blue-600">una participación acompañada.</span></h1><p className="text-slate-500 text-base leading-relaxed mt-6 max-w-xl">Prepara el evento, controla la presencia con credenciales QR y coordina la atención de alertas con información de ubicación y calidad GPS.</p><div className="flex flex-wrap gap-3 mt-8"><Link href="/organizer/events" className="button-primary">Entrar al panel organizador<ArrowUpRight size={17}/></Link><Link href="/app/registrations" className="button-secondary">Mis inscripciones</Link></div><p className="text-xs text-slate-500 mt-5">La organización supervisa los incidentes y confirma el cierre seguro de cada participación.</p></div><div className="space-y-4">{[{title:'Prepara y controla',text:'Evento, ruta, inscripciones, equipo y registro de partida.',icon:Route},{title:'Sigue con contexto',text:'GPS del accesorio o del navegador, fecha y calidad de la posición.',icon:Radio},{title:'Coordina la atención',text:'SOS, responsables, notas de resolución y cierre seguro.',icon:ShieldCheck}].map(item=><div className="panel flex gap-4 items-start" key={item.title}><span className="rounded-xl bg-blue-50 p-3 text-blue-700"><item.icon size={22}/></span><div><h2>{item.title}</h2><p className="text-sm text-slate-500 mt-2">{item.text}</p></div></div>)}</div></section><section id="carreras" className="page-container pb-16"><div className="page-heading"><div><p className="eyebrow">Participantes</p><h2 className="text-2xl">Carreras publicadas</h2><p className="page-description">Abre un evento para revisar sus condiciones y solicitar inscripción.</p></div></div>{error?<EmptyState title="No se pudo consultar el catálogo" description="Reintenta más tarde o abre el enlace que te haya compartido la organización."/>:events?.length?<div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5">{events.map(event=><Link key={event.id} className="panel space-y-4 hover:border-blue-300" href={'/race/'+event.public_slug}><Badge code={event.status}/><h2>{event.name}</h2><p className="text-sm text-slate-500">{event.location_name||'Lugar por confirmar'} · {event.distance_meters?(event.distance_meters/1000).toFixed(1)+' km':'Distancia por confirmar'}<br/>{dateTime(event.starts_at)} · Perú</p><span className="text-sm font-semibold text-blue-700">Ver evento e inscripción →</span></Link>)}</div>:<EmptyState title="No hay carreras abiertas en este momento" description="La organización puede compartirte el enlace directo de su evento. Las carreras en curso ya no reciben nuevas inscripciones."/>}</section></main><footer className="border-t border-slate-200 px-6 py-6 text-center text-xs text-slate-500">Safe Race · Prototipo académico de seguimiento y coordinación de carreras · <Link className="underline" href="/manual">Consultar el manual</Link></footer></div>
 }

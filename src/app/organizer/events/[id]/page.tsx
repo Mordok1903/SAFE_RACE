@@ -1,66 +1,14 @@
-import { createClient } from "@/lib/supabase/server"
-import { Users, Activity, Flag, AlertTriangle, ShieldCheck } from "lucide-react"
-import { headers } from "next/headers"
-
-export default async function EventDashboardPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params
-  const supabase = await createClient()
-  
-  // Get host dynamically
-  const headersList = await headers()
-  const host = headersList.get('host')
-  const protocol = host?.includes('localhost') ? 'http' : 'https'
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || `${protocol}://${host}`
-
-  // Get counts
-  const { count: pendingCount } = await supabase.from('registrations').select('*', { count: 'exact', head: true }).eq('event_id', id).eq('registration_status', 'PENDING')
-  const { count: approvedCount } = await supabase.from('registrations').select('*', { count: 'exact', head: true }).eq('event_id', id).eq('registration_status', 'APPROVED')
-  const { count: racingCount } = await supabase.from('registrations').select('*', { count: 'exact', head: true }).eq('event_id', id).eq('race_status', 'RACING')
-  const { count: safeCount } = await supabase.from('registrations').select('*', { count: 'exact', head: true }).eq('event_id', id).eq('race_status', 'SAFE')
-  const { count: alertsCount } = await supabase.from('alerts').select('*', { count: 'exact', head: true }).eq('event_id', id).in('status', ['CREATED', 'ACKNOWLEDGED', 'ASSIGNED', 'IN_PROGRESS'])
-  
-  const { data: event } = await supabase.from('events').select('status, public_slug').eq('id', id).single()
-
-  const stats = [
-    { name: "Solicitudes Pendientes", value: pendingCount || 0, icon: Users, color: "text-amber-600", bg: "bg-amber-100" },
-    { name: "Aprobados (QR Listos)", value: approvedCount || 0, icon: ShieldCheck, color: "text-blue-600", bg: "bg-blue-100" },
-    { name: "En Competencia", value: racingCount || 0, icon: Activity, color: "text-green-600", bg: "bg-green-100" },
-    { name: "Alertas Activas", value: alertsCount || 0, icon: AlertTriangle, color: "text-red-600", bg: "bg-red-100" },
-    { name: "Cerrados (SAFE)", value: safeCount || 0, icon: Flag, color: "text-slate-600", bg: "bg-slate-100" },
-  ]
-
-  return (
-    <div>
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-2xl font-bold">Dashboard del Evento</h2>
-        {event?.status === 'DRAFT' && (
-          <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-full text-sm font-medium border">
-            BORRADOR
-          </span>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4 mb-8">
-        {stats.map((stat) => (
-          <div key={stat.name} className="bg-white p-4 rounded-xl border shadow-sm flex flex-col items-center text-center">
-            <div className={`w-12 h-12 rounded-full flex items-center justify-center mb-3 ${stat.bg}`}>
-              <stat.icon className={`h-6 w-6 ${stat.color}`} />
-            </div>
-            <p className="text-3xl font-bold text-slate-900 mb-1">{stat.value}</p>
-            <p className="text-xs text-slate-500 uppercase font-medium tracking-wide">{stat.name}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 text-blue-900">
-        <h3 className="font-bold mb-2">Link Público de Inscripción</h3>
-        <p className="text-sm mb-2">Comparte este enlace con los participantes para que puedan inscribirse a la carrera:</p>
-        <div className="flex items-center gap-2">
-          <code className="bg-white px-3 py-2 rounded border border-blue-300 font-mono text-sm w-full md:w-auto">
-            {baseUrl}/race/{event?.public_slug}
-          </code>
-        </div>
-      </div>
-    </div>
-  )
+import {eventAccess} from '@/lib/event-access'
+import Link from 'next/link'
+import {PageHeader,Stat,Notice,Badge} from '@/components/Presentation'
+import PublicEventLink from '@/components/PublicEventLink'
+import ActionForm from '@/components/ActionForm'
+import {dateTime} from '@/lib/display'
+export default async function Summary({params}:{params:Promise<{id:string}>}){
+ const {id}=await params,{db,event,canManage}=await eventAccess(id)
+ const [registrations,incidents,route,devices]=await Promise.all([db.from('registrations').select('registration_status,race_status').eq('event_id',id),db.from('alerts').select('status').eq('event_id',id),db.from('event_routes').select('id').eq('event_id',id).eq('is_active',true).maybeSingle(),db.rpc('rpc_event_devices',{p_event:id})])
+ const error=registrations.error||incidents.error||route.error||devices.error;if(error)throw new Error(error.message)
+ const rows=registrations.data||[],approved=rows.filter(r=>r.registration_status==='APPROVED'),activeAlerts=incidents.data?.filter(a=>a.status!=='RESOLVED').length||0,safe=approved.filter(r=>r.race_status==='SAFE').length
+ return <section className="space-y-6"><PageHeader title="Resumen del evento" description="Estado general de la carrera y accesos a cada etapa de preparación y control." manual="resumen" action={<Badge code={event.status}/>}/><div className="flex flex-wrap gap-4 text-sm text-slate-500"><span>{event.location_name||'Lugar por confirmar'}</span><span>{event.distance_meters?(event.distance_meters/1000).toFixed(1)+' km':'Distancia por confirmar'}</span><span>{dateTime(event.starts_at)} · Perú</span>{event.is_demo&&<Badge tone="warning">Permite simulaciones</Badge>}</div><div className="stat-grid"><Stat name="Solicitudes pendientes" value={rows.filter(r=>r.registration_status==='PENDING').length}/><Stat name="Corredores aprobados" value={approved.length}/><Stat name="En carrera" value={approved.filter(r=>r.race_status==='RACING').length}/><Stat name="Alertas activas" value={activeAlerts}/><Stat name="Cierres seguros" value={safe}/></div><div className="grid xl:grid-cols-2 gap-5"><div className="panel space-y-5"><h2>Preparación y prueba completa</h2><ol className="step-list"><li><div><strong>Define la ruta y las reglas</strong><p>{route.data?'Ya hay una ruta activa.':'Falta guardar una ruta con al menos dos puntos distintos.'}</p><Link className="text-xs underline text-blue-700" href={'/organizer/events/'+id+'/route'}>Abrir ruta</Link></div></li><li><div><strong>Publica e inscribe a los corredores</strong><p>Comparte el enlace público y revisa las solicitudes.</p><Link className="text-xs underline text-blue-700" href={'/organizer/events/'+id+'/registrations'}>Abrir inscripciones</Link></div></li><li><div><strong>Prepara los accesorios y registra el check-in</strong><p>Configura la red, vincula la credencial y comprueba la recepción.</p><Link className="text-xs underline text-blue-700" href={'/organizer/events/'+id+'/devices'}>Abrir dispositivos</Link></div></li><li><div><strong>Activa el evento y confirma cada partida</strong><p>El GPS de carrera se registra después de la partida explícita.</p><Link className="text-xs underline text-blue-700" href={'/organizer/events/'+id+'/scanner'}>Abrir escáner QR</Link></div></li><li><div><strong>Supervisa y cierra cada participación</strong><p>Atiende alertas, registra llegada o retiro y confirma el cierre seguro.</p><Link className="text-xs underline text-blue-700" href={'/organizer/events/'+id+'/live'}>Abrir mapa en vivo</Link></div></li></ol></div><div className="space-y-5"><PublicEventLink slug={event.public_slug}/><div className="panel space-y-4"><h2>Siguiente acción del organizador</h2>{canManage&&event.status==='DRAFT'?<ActionForm rpc="rpc_event_settings" args={{p_event:id,p_data:{status:'PUBLISHED'}}} label="Publicar evento" confirmation="La ruta y las reglas están listas para recibir inscripciones."/>:canManage&&['PUBLISHED','REGISTRATION_OPEN','READY'].includes(event.status)?<ActionForm rpc="rpc_event_settings" args={{p_event:id,p_data:{status:'ACTIVE'}}} label="Poner evento en curso" confirmation="El equipo está preparado. Después confirmaré la partida de cada corredor por QR."/>:canManage&&event.status==='ACTIVE'&&safe===approved.length&&activeAlerts===0?<ActionForm rpc="rpc_event_settings" args={{p_event:id,p_data:{status:'FINISHED'}}} label="Finalizar evento" confirmation="Todos los participantes están cerrados de forma segura y no hay alertas activas."/>:<p className="text-sm text-slate-500">{event.status==='ACTIVE'?'Supervisa el mapa y resuelve los pendientes antes de finalizar.':'Consulta las opciones disponibles según tu rol y el estado del evento.'}</p>}<Link className="link-help" href={'/organizer/events/'+id+'/settings'}>Ver toda la configuración →</Link></div><Notice tone="warning" title="Verificación antes de salir al campo">Confirma acceso a Internet, alimentación, recepción GPS al aire libre y proceso de alertas activo. Una posición reciente puede tener incertidumbre alta.</Notice></div></div></section>
 }
+

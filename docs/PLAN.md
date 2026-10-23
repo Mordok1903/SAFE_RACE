@@ -1,47 +1,34 @@
-# SAFE RACE - Plan de Implementación por Fases
+# Plan y estado real
+Actualizado: 23 de octubre de 2026.
 
-## Fase 1: Inicialización y Documentación
-- [x] Analizar requerimientos.
-- [x] Inspeccionar repositorio.
-- [x] Crear documentación (PRODUCT_REQUIREMENTS.md, ARCHITECTURE.md, DATABASE.md).
-- [x] Inicializar proyecto Next.js con Tailwind y TypeScript.
-- [x] Configurar herramientas de calidad (Lint, Vitest).
-- [x] Inicializar dependencias clave (Supabase, Zod, React Hook Form, Leaflet, Turf.js, librerías QR).
+## Implementado y comprobado localmente
+- [x] Respaldo y cambios instalados en la carpeta original, sin GitHub.
+- [x] Operaciones de negocio y permisos en migraciones 004/005 del repositorio; 42 comprobaciones SQL de la revisión anterior.
+- [x] 116 pruebas de lógica, navegación, sesión, calidad y protocolo de configuración.
+- [x] TypeScript, ESLint y compilación web final con salida 0.
+- [x] Vistas de organizador y corredor en español, QR integrado, confirmaciones y ayudas.
+- [x] Revisión conectada con propietario y corredor de prueba, sin mutaciones de carrera.
+- [x] Recarga del QR y seguimiento conserva la dirección y sesión.
+- [x] Firmware 2.0.0 compila: configuración USB, redes NVS y portal temporal de teléfono.
+- [x] Manual web y PDF de 30 páginas y 28 secciones, revisado visualmente.
+- [x] Lanzador de presentación y evaluador documentados.
+- [x] SQL de limpieza limitado a las dos pruebas, con vista previa por defecto. No ejecutado.
+- [x] Recepción remota observada desde la web para el firmware previo 1.0.1-wifi.
 
-## Fase 2: Configuración de Base de Datos y Autenticación
-- [x] Crear migración inicial de Supabase con las 14 tablas, FK, constraints y RLS.
-- [x] Configurar cliente de Supabase (SSR).
-- [x] Implementar flujos de Auth (Registro, Login, Recuperación).
-- [x] Crear Layouts y Navbar (Participante, Organizador).
+## Antes de la prueba en campo
+- [ ] Cargar firmware 2.0.0, probar configuración por USB y persistencia al reiniciar.
+- [ ] Guardar la clave local del portal y probar configuración desde un celular.
+- [ ] Confirmar una evaluación reciente y una única instancia del evaluador.
+- [ ] Probar GPS con vista al cielo, reconexión y redes/hotspot.
+- [ ] Ejecutar el guion con partida, SOS acordado, atención, llegada/retiro y cierre seguro.
+- [ ] Medir alimentación, estabilidad y autonomía de la batería.
 
-## Fase 3: Gestión de Eventos y Organización (Organizador)
-- [x] CRUD de Eventos (Crear evento, configurar parámetros).
-- [x] Constructor de Ruta GPS (Mapa interactivo con Leaflet).
-- [x] Configuración del Evento (distancia, tiempos de tolerancia, etc.).
+## Verificaciones adicionales
+- [ ] Revisar historial real de migraciones si surge un error; no reaplicar 004/005 sin comprobarlo. Esta ampliación no requiere una nueva migración.
+- [ ] Registro con confirmación ON/OFF y recuperación por correo.
+- [ ] Matriz completa por interfaz con cuentas separadas de todos los roles.
+- [ ] Cámara y GPS de teléfono mediante HTTPS.
+- [ ] Publicación HTTPS si los compañeros deben abrir la web desde sus propios teléfonos.
+- [ ] Evaluador remoto si debe operar con la PC apagada.
 
-## Fase 4: Flujo de Participante e Inscripción
-- [x] Pantalla pública del Evento.
-- [x] Proceso de inscripción (Solicitar).
-- [x] Dashboard Organizador: Gestión de Solicitudes (Aprobar, Rechazar).
-- [x] Generación de Credencial QR (Participante aprobado).
-
-## Fase 5: Check-in y Tracking GPS (Live)
-- [x] Escáner QR para Organizador (Check-in, Partida).
-- [x] Pantalla activa de carrera para Participante (Tracking GPS en tiempo real).
-- [x] Mapa en vivo para Organizador (Recepción de posiciones, Realtime).
-
-## Fase 6: Sistema de Alertas
-- [x] Botón SOS (Participante).
-- [x] Motor de evaluación de alertas (Desvío, Estacionario, Sin GPS) - Backend/Endpoint periódico.
-- [x] Dashboard de Alertas (Organizador - Reconocer, Asignar, Resolver).
-
-## Fase 7: Meta y Cierre Seguro
-- [x] Simulador de cruce de meta (Organizador).
-- [x] Consola de cierre seguro (SAFE).
-- [x] Historial de estados (Trazabilidad).
-
-## Fase 8: Demostración y Pulido
-- [x] Modo Demostración (Simulador de roles y movimientos).
-- [x] Script de seed para datos demo.
-- [x] Testing, linting, typecheck.
-- [x] Guía de Demo y Reporte Final.
+Evidencia y límites en TEST_RESULTS.md y PRESENTATION_READINESS.md. Una compilación correcta no sustituye el ensayo físico.

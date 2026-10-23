@@ -1,57 +1,40 @@
-# SAFE RACE - Database Documentation
+# Base de datos — Safe Race
+Actualizado: 22 de octubre de 2026.
 
-## Tablas y Relaciones
-Se utilizará PostgreSQL provisto por Supabase. Se crearán 14 tablas principales.
+## Migraciones
+Base original: 001_initial_schema.sql y 002_fix_relations.sql.
+Actualización autoritativa: 004_authoritative_operations.sql; accesorios: 005_devices_and_remote_ingestion.sql.
+La 003 antigua queda sustituida y sus RPC se revocan. Se verifica la actualización tanto con 003 previamente aplicada como sin ella.
 
-### 1. profiles
-- Extiende `auth.users` 1:1.
-- Guarda datos personales del participante (nombre, DNI, teléfono de contacto de emergencia).
+## Entidades
+Se conservan perfiles, organizaciones, membresías, eventos, rutas/versiones, puntos, inscripciones, QR, escaneos, estados, posiciones, alertas, acciones y llegadas.
+Nuevas:
+- sos_requests: recibos de solicitud SOS para reintentos idempotentes.
+- demo_runs: reinicios controlados de eventos demo.
+- gps_devices: vínculo de accesorio con una inscripción, hash, revocación, última comunicación y calidad de fix.
+- device_actions: provisión y revocación auditadas.
 
-### 2. organizations
-- `id` (PK), `name`, `slug`, `created_by`.
+gps_positions agrega event_id, source, sample_id, device_id, HDOP, satélites y calidad de fix. accuracy_meters puede ser NULL. received_at se deriva en servidor. Las muestras antiguas se conservan como históricas, no como señal actual.
+registrations.tracking_source elige BROWSER o ESP32; asignar un accesorio evita transmisiones simultáneas desde el navegador.
+qr_scans permite inscripción NULL exclusivamente para registrar intentos inválidos sin asociar datos de otro evento.
 
-### 3. organization_members
-- Relación N:M entre `organizations` y `auth.users`.
-- Roles: `OWNER`, `ORGANIZER`, `OPERATOR`, `RESPONDER`.
+## Acceso
+RLS para lecturas según participante/organización. Las sesiones anon y authenticated no reciben INSERT/UPDATE/DELETE sobre las tablas de negocio. Las operaciones comprobadas son las RPC otorgadas expresamente al final de 004 y 005. No se permite leer hashes de dispositivos desde la web.
 
-### 4. events
-- Pertenece a `organization_id`.
-- Configuraciones clave: `route_tolerance_meters`, `deviation_time_seconds`, `stationary_time_seconds`, `no_gps_time_seconds`.
-- `status`: `DRAFT`, `PUBLISHED`, `REGISTRATION_OPEN`, `READY`, `ACTIVE`, `FINISHED`, `CANCELLED`.
+| Operación | Rol mínimo |
+|---|---|
+| Perfil propio, solicitar inscripción, SOS, GPS propio y retiro propio | Participante autenticado con estado válido |
+| Organización inicial | Usuario autenticado; genera un OWNER |
+| Equipo y conservación de último OWNER | OWNER |
+| Crear/configurar evento, aprobar/rechazar, ruta, SAFE, provisión/revocación | OWNER / ORGANIZER |
+| Check-in, partida, llegada y retiro operativo | OWNER / ORGANIZER / OPERATOR |
+| Reconocer, asumir alerta libre, atender/resolver la propia | RESPONDER, además de roles superiores |
+| Ingesta desde accesorio / persistir alertas detectadas / reset demo | service_role; validaciones internas adicionales |
 
-### 5. event_routes
-- Versiones de la ruta del evento. `is_active` indica la actual.
+El parámetro de responsable debe pertenecer a la misma organización. RESPONDER no reasigna alertas ajenas ni resuelve una sin asignación propia.
 
-### 6. route_points
-- Secuencia de coordenadas que forman la ruta de la carrera (Polyline). `latitude`, `longitude`, `sequence`.
-
-### 7. registrations
-- Relación entre `event_id` y `participant_id` (auth.users).
-- **registration_status**: `PENDING`, `APPROVED`, `REJECTED`.
-- **race_status**: `NOT_STARTED`, `REGISTERED`, `STARTED`, `RACING`, `FINISHED`, `WITHDRAWN`, `SAFE`.
-- Identificador `participant_code` (ej. P001).
-
-### 8. qr_credentials
-- Token UUID opaco único para el participante en esa carrera. NO contiene datos personales.
-
-### 9. qr_scans
-- Registro de cada lectura de QR hecha por un organizador. Permite auditoría.
-
-### 10. participant_status_history
-- Log inmutable de cambios en el `race_status`. Documenta transiciones con actor y timestamp.
-
-### 11. gps_positions
-- Tabla de alto volumen (PK `bigint identity`). Registra coordenadas emitidas por corredores activos.
-
-### 12. alerts
-- `type`: SOS, DEVIATION, STATIONARY, NO_GPS.
-- `status`: CREATED, ACKNOWLEDGED, ASSIGNED, IN_PROGRESS, RESOLVED.
-
-### 13. alert_actions
-- Historial de gestión de alertas.
-
-### 14. finish_events
-- Eventos de cruce de meta. `source`: `SIMULATOR`, `HARDWARE`, `MANUAL`.
-
-## Row Level Security (RLS)
-Se aplican políticas restrictivas. Los usuarios leen y modifican sólo lo propio, y los organizadores acceden sólo a los registros de sus organizaciones y eventos.
+## Transacciones principales
+rpc_request_registration bloquea el evento para cupos; rpc_registration_action reúne aprobación/código/QR o llegada/estado/historial; rpc_scan_credential comprueba intención y audita errores.
+rpc_save_route cambia una versión íntegra; rpc_alert_action registra atención; rpc_send_sos permite ubicación desconocida y conserva idempotencia.
+rpc_close_safe no se utiliza: el cierre es rpc_registration_action con p_action=SAFE y comprueba alertas.
+rpc_reset_demo limita toda eliminación a un evento con is_demo, preserva el historial de estados y rota sus credenciales. Solo ejecuta si p_execute y p_confirm coinciden con el UUID elegido.

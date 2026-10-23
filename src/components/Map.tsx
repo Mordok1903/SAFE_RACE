@@ -1,75 +1,20 @@
 "use client"
-import { useEffect, useState } from "react"
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from "react-leaflet"
-import L from "leaflet"
-import "leaflet/dist/leaflet.css"
-
-// Fix para iconos de Leaflet en Next.js
-delete (L.Icon.Default.prototype as any)._getIconUrl
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
-  iconUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon.png',
-  shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
-})
-
-const runnerIcon = new L.Icon({
-  iconUrl: 'https://cdn-icons-png.flaticon.com/512/191/191204.png',
-  iconSize: [32, 32],
-  iconAnchor: [16, 32],
-  popupAnchor: [0, -32]
-})
-
-const alertIcon = new L.Icon({
-  iconUrl: 'https://cdn-icons-png.flaticon.com/512/564/564619.png',
-  iconSize: [32, 32],
-  iconAnchor: [16, 32],
-  popupAnchor: [0, -32]
-})
-
-export default function LiveMap({ participants, routePoints, alerts }: { participants: any[], routePoints: any[], alerts: any[] }) {
-  const [center, setCenter] = useState<[number, number]>([-12.046374, -77.042793]) // Lima default
-
-  useEffect(() => {
-    if (routePoints.length > 0) {
-      setCenter([routePoints[0].latitude, routePoints[0].longitude])
-    } else if (participants.length > 0 && participants[0].lat) {
-      setCenter([participants[0].lat, participants[0].lng])
-    }
-  }, [routePoints, participants])
-
-  const polyline: [number, number][] = routePoints.map(p => [p.latitude, p.longitude])
-
-  return (
-    <div className="h-full w-full rounded-xl overflow-hidden border shadow-sm">
-      <MapContainer center={center} zoom={14} style={{ height: '100%', width: '100%' }}>
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          attribution='&copy; OpenStreetMap contributors'
-        />
-        
-        {polyline.length > 0 && (
-          <Polyline positions={polyline} color="blue" weight={5} opacity={0.7} />
-        )}
-
-        {participants.map((p) => {
-          if (!p.lat || !p.lng) return null;
-          const hasAlert = alerts.some(a => a.registration_id === p.id)
-          
-          return (
-            <Marker key={p.id} position={[p.lat, p.lng]} icon={hasAlert ? alertIcon : runnerIcon}>
-              <Popup>
-                <div className="p-1">
-                  <p className="font-bold">{p.name}</p>
-                  <p className="text-sm text-slate-600">Código: {p.code}</p>
-                  <p className="text-sm text-slate-600">Estado: {p.status}</p>
-                  <p className="text-xs text-slate-400 mt-2">Última act: {new Date(p.timestamp).toLocaleTimeString()}</p>
-                  {hasAlert && <p className="text-xs text-red-600 font-bold mt-1">¡TIENE ALERTAS!</p>}
-                </div>
-              </Popup>
-            </Marker>
-          )
-        })}
-      </MapContainer>
-    </div>
-  )
+import {Fragment,useState} from 'react'
+import {MapContainer,TileLayer,Marker,Popup,Polyline,Circle,useMap} from 'react-leaflet'
+import L from 'leaflet'
+import MapViewport from '@/components/MapViewport'
+import {Badge} from '@/components/Presentation'
+import {dateTime,label,gpsQuality} from '@/lib/display'
+import 'leaflet/dist/leaflet.css'
+export interface LiveParticipant{id:string;code:string|null;name:string;status:string;lat?:number|null;lng?:number|null;timestamp?:string|null;source?:string;accuracy_meters?:number|null;hdop?:number|null;satellites?:number|null;fix_quality?:number|null;tracking_source?:string}
+export interface RoutePointItem{id?:string;latitude:number;longitude:number;sequence?:number}
+export interface AlertItem{id?:string;registration_id:string;type?:string;status?:string}
+function CenterMap({positions}:{positions:[number,number][]}){const map=useMap();return <div className="absolute top-3 right-3 z-[500]"><button className="bg-white border border-slate-300 rounded-lg px-3 py-2 shadow text-xs font-semibold text-slate-700" onClick={()=>{if(positions.length===1)map.setView(positions[0],17);else if(positions.length>1)map.fitBounds(positions,{padding:[35,35],maxZoom:17})}} disabled={!positions.length}>Centrar participantes</button></div>}
+export default function LiveMap({participants,routePoints,alerts,now,scope='live',accuracyLimit=50}:{participants:LiveParticipant[];routePoints:RoutePointItem[];alerts:AlertItem[];now:number;scope?:string;accuracyLimit?:number}){
+ const [circles,setCircles]=useState(true),valid=participants.filter(p=>typeof p.lat==='number'&&Number.isFinite(p.lat)&&typeof p.lng==='number'&&Number.isFinite(p.lng)),first=routePoints[0]
+ const center:[number,number]=first?[first.latitude,first.longitude]:valid[0]?[valid[0].lat!,valid[0].lng!]:[-12.046374,-77.042793]
+ const icon=(color:string,active:boolean)=>L.divIcon({className:'',html:'<span style="display:block;box-sizing:border-box;border:4px solid '+(active?'#dc2626':'white')+';border-radius:50%;width:24px;height:24px;background:'+color+';box-shadow:0 1px 6px #32425b66"></span>',iconSize:[24,24],iconAnchor:[12,12]})
+ return <div className="space-y-3"><div className="flex flex-wrap items-center justify-between gap-3 text-xs"><label className="flex items-center gap-2 font-normal"><input type="checkbox" checked={circles} onChange={e=>setCircles(e.target.checked)}/>Mostrar círculos de incertidumbre</label><span className="text-slate-500">El círculo es una estimación del sensor, no un límite garantizado.</span></div><div className="relative h-[550px] rounded-xl overflow-hidden border border-slate-200"><MapContainer center={center} zoom={15} style={{height:'100%',width:'100%'}}><MapViewport scope={'live:'+scope}/><CenterMap positions={valid.map(p=>[p.lat!,p.lng!])}/><TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution="© OpenStreetMap contributors"/>{routePoints.length>1&&<Polyline positions={routePoints.map(p=>[p.latitude,p.longitude])} color="#2563eb" weight={4}/ >}{valid.map(p=>{const fresh=!!p.timestamp&&now-Date.parse(p.timestamp)<60000,active=alerts.some(a=>a.registration_id===p.id&&a.status!=='RESOLVED'),quality=gpsQuality(p.accuracy_meters,accuracyLimit),color=!fresh?'#7b8798':quality.tone==='warning'?'#e29216':quality.tone==='info'?'#3b82c4':'#14956b';return <Fragment key={p.id}>{circles&&p.accuracy_meters!=null&&Number.isFinite(p.accuracy_meters)&&p.accuracy_meters>0&&<Circle center={[p.lat!,p.lng!]} radius={p.accuracy_meters} pathOptions={{color,fillOpacity:0.09,weight:1,dashArray:'5 4'}} interactive={false}/>}<Marker position={[p.lat!,p.lng!]} icon={icon(color,active)}><Popup><strong>{p.name}</strong><p className="text-xs text-slate-500">{p.code||'Sin código'} · {label(p.source||p.tracking_source)}</p><p><Badge code={p.status}/></p><p><Badge tone={fresh?'info':'neutral'}>{fresh?'Posición reciente':'Última posición antigua'}</Badge> <Badge tone={quality.tone}>{quality.text}</Badge></p>{active&&<p className="text-red-700 font-semibold">Tiene una alerta activa</p>}<p>{dateTime(p.timestamp)} · Perú</p><p>Incertidumbre estimada: <strong>{p.accuracy_meters!=null?p.accuracy_meters.toFixed(1)+' m':'No informada'}</strong><br/>Satélites utilizados: {p.satellites??'No informado'}<br/>HDOP: {p.hdop!=null?p.hdop.toFixed(2):'No informado'}</p><p className="text-xs text-slate-500">{p.lat!.toFixed(6)}, {p.lng!.toFixed(6)}</p></Popup></Marker></Fragment>})}</MapContainer></div><div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-slate-500"><span>🟢 Buena estimación</span><span>🔵 Estimación moderada</span><span>🟠 Incertidumbre alta o sin determinar</span><span>⚪ Posición antigua</span><span className="text-red-700">Borde rojo: alerta activa</span></div></div>
 }
+
+

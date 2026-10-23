@@ -1,0 +1,6 @@
+project_id = "safe-race"
+
+[functions.device-positions]
+# The function authenticates a revocable device token; it does not accept anonymous samples.
+verify_jwt = false
+
