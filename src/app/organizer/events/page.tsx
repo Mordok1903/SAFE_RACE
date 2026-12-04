@@ -3,10 +3,12 @@ import Link from 'next/link'
 import {CalendarDays,MapPin,ArrowUpRight,Plus} from 'lucide-react'
 import {PageHeader,Badge,EmptyState} from '@/components/Presentation'
 import {dateTime} from '@/lib/display'
+import {redirect} from 'next/navigation'
 export default async function Events(){
  const {db,user}=await requireSession('/organizer/events')
  const {data:memberships,error:memberError}=await db.from('organization_members').select('organization_id,role').eq('user_id',user.id)
  if(memberError)throw new Error(memberError.message)
+ if(!memberships?.length)redirect('/app/registrations')
  const ids=(memberships||[]).map(m=>m.organization_id),canCreate=memberships?.some(m=>['OWNER','ORGANIZER'].includes(m.role))
  const result=ids.length?await db.from('events').select('id,name,status,starts_at,location_name,max_participants,distance_meters,is_demo').in('organization_id',ids).order('created_at',{ascending:false}):{data:[],error:null}
  if(result.error)throw new Error(result.error.message)
